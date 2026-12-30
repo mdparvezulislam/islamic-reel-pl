@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowUpRight, FileSearch, Search } from "lucide-react";
 import { UI_COPY } from "../i18n/translations";
 import { useStudioStore } from "../stores/studioStore";

@@ -416,24 +416,28 @@ export const useStudioStore = create<StudioState>((set) => ({
       const entry = state.undoStack[state.undoStack.length - 1];
       const nextUndo = state.undoStack.slice(0, -1);
       if (entry.kind === "script" && typeof entry.scriptDraft === "string") {
+        const snapshot: CommandSnapshot = {
+          kind: "script",
+          scriptDraft: state.scriptDraft,
+          label: entry.label,
+        };
         return {
           scriptDraft: entry.scriptDraft,
           undoStack: nextUndo,
-          redoStack: [
-            ...state.redoStack,
-            { kind: "script", scriptDraft: state.scriptDraft, label: entry.label },
-          ].slice(-HISTORY_LIMIT),
+          redoStack: [...state.redoStack, snapshot].slice(-HISTORY_LIMIT),
           lastActionNotice: `Undo: ${entry.label}`,
         };
       }
       if (entry.kind === "settings" && entry.settings) {
+        const snapshot: CommandSnapshot = {
+          kind: "settings",
+          settings: state.settings,
+          label: entry.label,
+        };
         return {
           settings: entry.settings,
           undoStack: nextUndo,
-          redoStack: [
-            ...state.redoStack,
-            { kind: "settings", settings: state.settings, label: entry.label },
-          ].slice(-HISTORY_LIMIT),
+          redoStack: [...state.redoStack, snapshot].slice(-HISTORY_LIMIT),
           lastActionNotice: `Undo: ${entry.label}`,
         };
       }
@@ -448,24 +452,28 @@ export const useStudioStore = create<StudioState>((set) => ({
       const entry = state.redoStack[state.redoStack.length - 1];
       const nextRedo = state.redoStack.slice(0, -1);
       if (entry.kind === "script" && typeof entry.scriptDraft === "string") {
+        const snapshot: CommandSnapshot = {
+          kind: "script",
+          scriptDraft: state.scriptDraft,
+          label: entry.label,
+        };
         return {
           scriptDraft: entry.scriptDraft,
           redoStack: nextRedo,
-          undoStack: [
-            ...state.undoStack,
-            { kind: "script", scriptDraft: state.scriptDraft, label: entry.label },
-          ].slice(-HISTORY_LIMIT),
+          undoStack: [...state.undoStack, snapshot].slice(-HISTORY_LIMIT),
           lastActionNotice: `Redo: ${entry.label}`,
         };
       }
       if (entry.kind === "settings" && entry.settings) {
+        const snapshot: CommandSnapshot = {
+          kind: "settings",
+          settings: state.settings,
+          label: entry.label,
+        };
         return {
           settings: entry.settings,
           redoStack: nextRedo,
-          undoStack: [
-            ...state.undoStack,
-            { kind: "settings", settings: state.settings, label: entry.label },
-          ].slice(-HISTORY_LIMIT),
+          undoStack: [...state.undoStack, snapshot].slice(-HISTORY_LIMIT),
           lastActionNotice: `Redo: ${entry.label}`,
         };
       }

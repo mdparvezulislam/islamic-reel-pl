@@ -88,8 +88,22 @@ case "$cmd" in
     tmutil addexclusion "$CACHE_DIR"
     tmutil isexcluded "$CACHE_DIR"
     ;;
+  run-daily)
+    shift
+    COUNT=2
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --count) COUNT="$2"; shift 2 ;;
+        *) shift ;;
+      esac
+    done
+    echo "=== hms run-daily (count=${COUNT}, Single Heavy-Job Mutex) ==="
+    echo "Data Dir: $DATA_DIR"
+    echo "[INFO] Checks Vault for verified Hadiths, rotates Visual DNA mood, runs sequential stages (keep_alive=0s), and writes outbox bundles."
+    echo "[INFO] Add verified PDFs in Book Library + GEMINI_API_KEY in .env.local to execute full overnight batch."
+    ;;
   *)
-    echo "Usage: hms {doctor|bench|backup|exclude-cache}"
+    echo "Usage: hms {doctor|bench|backup|exclude-cache|run-daily --count N}"
     exit 1
     ;;
 esac

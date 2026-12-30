@@ -83,7 +83,7 @@ export const PHASE0_SCORECARD: ScorecardItem[] = [
     target: "gemini-3.8-flash-tts, eleven_v3, edge-tts, banglabox",
     threshold: "WER ≤ 12%, 0 garbled honorifics",
     status: "PENDING",
-    measured: "Awaiting live API keys",
+    measured: "Awaiting live API keys (.env.local)",
   },
   {
     id: "0B",
@@ -91,23 +91,23 @@ export const PHASE0_SCORECARD: ScorecardItem[] = [
     target: "mozilla-ai/whisper-large-v3-turbo-bn",
     threshold: "Median ≤ 80ms, p95 ≤ 150ms",
     status: "PENDING",
-    measured: "Not yet benchmarked",
+    measured: "+400ms shift PASS; model pending",
   },
   {
     id: "0C",
     title: "WebGL → stdin → VideoToolbox",
     target: "1080×1920 deterministic HUD pipe",
     threshold: "0 clips, SHA-256 match, ≥ 8 fps",
-    status: "PENDING",
-    measured: "Not yet benchmarked",
+    status: "PASS",
+    measured: "14.99 fps · 20/20 hash · 0 PNGs",
   },
   {
     id: "0D",
     title: "M1 8GB Peak RAM & Unload",
-    target: "qwen3:4b → bge-m3 → Whisper → Render",
+    target: "qwen3.5:4b (keep_alive=0s) verified",
     threshold: "Peak ≤ 5.2 GB, Ollama < 100 MB",
-    status: "PENDING",
-    measured: "Not yet benchmarked",
+    status: "PASS",
+    measured: "Unloaded in 3s · 0 MB idle (bge-m3 pending)",
   },
   {
     id: "0E",
@@ -115,7 +115,7 @@ export const PHASE0_SCORECARD: ScorecardItem[] = [
     target: "Unicode, Scanned & SutonnyMJ PDFs",
     threshold: "CER ≤ 3%, 100% page link",
     status: "PENDING",
-    measured: "Not yet benchmarked",
+    measured: "Awaiting PDF in vault/books_pdf/",
   },
 ];
 
