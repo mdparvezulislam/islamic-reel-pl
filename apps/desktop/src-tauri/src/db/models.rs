@@ -1,4 +1,4 @@
-// Rust serde contracts mirroring packages/shared-types/schemas/*.schema.json
+// Rust serde contracts strictly matching packages/shared-types/schemas/*.schema.json
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -27,9 +27,12 @@ impl HadithVerificationStatus {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Strictly mirrors `hadith_record.schema.json` (v1.0.0) plus edition_id/printed_page/bbox_json provenance.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct HadithRecord {
+    pub schema_version: String,
     pub id: String,
+    pub edition_id: String,
     pub book_slug: String,
     pub book_name_bn: String,
     pub book_name_en: Option<String>,
@@ -43,11 +46,13 @@ pub struct HadithRecord {
     pub bangla_translation: String,
     pub source_pdf_file: String,
     pub source_pdf_page: i64,
+    pub printed_page: Option<String>,
+    pub bbox_json: Option<String>,
     pub sha256_hash: String,
     pub simhash_hex: Option<String>,
     pub hijri_tags: Vec<String>,
     pub topic_tags: Vec<String>,
-    pub status: HadithVerificationStatus,
+    pub verification_status: HadithVerificationStatus,
     pub duplicate_of_id: Option<String>,
     pub similarity_score: Option<f64>,
     pub approved_by: Option<String>,
@@ -59,6 +64,7 @@ pub struct HadithRecord {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HadithInsert {
     pub id: String,
+    pub edition_id: Option<String>,
     pub book_slug: String,
     pub book_name_bn: String,
     pub book_name_en: Option<String>,
@@ -72,13 +78,15 @@ pub struct HadithInsert {
     pub bangla_translation: String,
     pub source_pdf_file: String,
     pub source_pdf_page: i64,
+    pub printed_page: Option<String>,
+    pub bbox_json: Option<String>,
     pub sha256_hash: Option<String>,
     pub simhash_hex: Option<String>,
     #[serde(default)]
     pub hijri_tags: Vec<String>,
     #[serde(default)]
     pub topic_tags: Vec<String>,
-    pub status: Option<HadithVerificationStatus>,
+    pub verification_status: Option<HadithVerificationStatus>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -108,8 +116,9 @@ fn default_pause_after_ms() -> i64 {
     150
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct ApprovalRecord {
+    pub schema_version: String,
     pub approval_id: String,
     pub job_id: String,
     pub hadith_id: String,
@@ -123,8 +132,9 @@ pub struct ApprovalRecord {
     pub decided_at: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct QaReportRecord {
+    pub schema_version: String,
     pub report_id: String,
     pub job_id: String,
     pub passed: bool,
@@ -132,8 +142,9 @@ pub struct QaReportRecord {
     pub created_at: String,
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Strictly mirrors `film_timeline.schema.json` -> `locked_reference_badge`.
+/// `grade_source` is REQUIRED (never bare grade without scholarly attribution).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LockedReferenceBadge {
     pub book_name_bn: String,
     pub hadith_number: String,
@@ -145,8 +156,22 @@ pub struct LockedReferenceBadge {
     pub db_locked: bool,
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+impl LockedReferenceBadge {
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if self.grade_source.trim().is_empty() {
+            return Err("grade_source is mandatory on LockedReferenceBadge");
+        }
+        if !self.db_locked {
+            return Err("db_locked must be true on LockedReferenceBadge");
+        }
+        if self.source_pdf_page < 1 {
+            return Err("source_pdf_page must be >= 1");
+        }
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct SceneVfxParams {
     pub god_rays_intensity: f64,
     pub dust_density: f64,
@@ -154,10 +179,10 @@ pub struct SceneVfxParams {
     pub dof_enabled: bool,
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct TimelineScene {
     pub id: String,
+    pub seed: u64,
     pub scene_preset_id: String,
     pub beat_role: String,
     pub start_sec: f64,
@@ -169,30 +194,19 @@ pub struct TimelineScene {
     pub arabic_overlay: Option<String>,
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WordTiming {
-    pub word: String,
-    pub start_sec: f64,
-    pub end_sec: f64,
-    pub confidence: Option<f64>,
-}
-
-#[allow(dead_code)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AudioTracksConfig {
     pub narration_path: String,
-    pub voice_adapter: Option<String>,
+    pub voice_profile_id: Option<String>,
     pub ambience_path: Option<String>,
     pub ambience_gain_db: f64,
+    pub ambience_crossfade_sec: Option<f64>,
     pub target_lufs: f64,
-    pub paragraph_pause_sec: Option<f64>,
-    pub chunk_gap_sec: Option<f64>,
+    pub true_peak_dbtp: f64,
     pub pre_lesson_silence_sec: f64,
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct LayoutProfile {
     pub width: i32,
     pub height: i32,
@@ -201,8 +215,8 @@ pub struct LayoutProfile {
     pub safe_side_px: i32,
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Strictly mirrors `film_timeline.schema.json` (v1.0.0).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct FilmTimeline {
     pub schema_version: String,
     pub project_id: String,
@@ -213,13 +227,12 @@ pub struct FilmTimeline {
     pub visual_dna_mood: String,
     pub locked_reference_badge: LockedReferenceBadge,
     pub scenes: Vec<TimelineScene>,
-    pub word_timings: Vec<WordTiming>,
+    pub word_timings_ref: String,
     pub audio_tracks: AudioTracksConfig,
     pub layout_profile: LayoutProfile,
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PlatformPublishMeta {
     pub title_bn: String,
     pub description_bn: String,
@@ -227,8 +240,15 @@ pub struct PlatformPublishMeta {
     pub scheduled_time_bd: Option<String>,
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct PublishBundlePlatforms {
+    pub youtube_shorts: PlatformPublishMeta,
+    pub youtube_long: PlatformPublishMeta,
+    pub facebook: PlatformPublishMeta,
+    pub tiktok: Option<PlatformPublishMeta>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PublishBundleAssets {
     pub video_9x16: String,
     pub video_16x9: String,
@@ -238,8 +258,7 @@ pub struct PublishBundleAssets {
     pub qa_thumb_vault_path: String,
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PinnedComment {
     pub arabic_text: String,
     pub reference_line_bn: String,
@@ -247,8 +266,7 @@ pub struct PinnedComment {
     pub body_bn: String,
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PublishBridgeMeta {
     pub mode: String,
     pub webhook_url: Option<String>,
@@ -258,8 +276,8 @@ pub struct PublishBridgeMeta {
     pub last_error: Option<String>,
 }
 
-#[allow(dead_code)]
-#[derive(Debug, Clone, Serialize, Deserialize)]
+/// Strictly mirrors `publish_bundle.schema.json` (v1.0.0).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PublishBundle {
     pub schema_version: String,
     pub job_id: String,
@@ -270,6 +288,7 @@ pub struct PublishBundle {
     pub hijri_tag: Option<String>,
     pub assets: PublishBundleAssets,
     pub pinned_comment: PinnedComment,
+    pub platforms: PublishBundlePlatforms,
     pub bridge: PublishBridgeMeta,
     pub created_at: String,
 }

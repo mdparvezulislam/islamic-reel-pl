@@ -25,6 +25,12 @@ import {
   type SubtitleCue,
 } from "../data/demoData";
 import type { StudioRoute } from "../i18n/translations";
+import {
+  fetchSystemMetrics,
+  invokeBackupDatabase,
+  invokeCleanCache,
+  invokeSaveSetting,
+} from "../lib/tauriBridge";
 
 export type { StudioRoute };
 export type UiLocale = "en" | "bn";
@@ -589,32 +595,45 @@ export const useStudioStore = create<StudioState>((set) => ({
       lastActionNotice: `Model Manager updated status for ${modelId} (SHA-256 verified post-download in production).`,
     })),
 
-  cleanCachePlaceholder: () =>
-    set((state) => ({
-      metrics: { ...state.metrics, cache_size_bytes: 0 },
-      lastActionNotice: "Purged Tier-2 rolling cache (~/Library/Caches only; Vault & qa_thumb proofs untouched).",
-    })),
+  cleanCachePlaceholder: () => {
+    void invokeCleanCache()
+      .then(async (res) => {
+        if (res.ok) {
+          const fresh = await fetchSystemMetrics();
+          set((state) => ({
+            metrics: fresh ? { ...state.metrics, ...fresh } : { ...state.metrics, cache_size_bytes: 0 },
+            lastActionNotice: res.message,
+          }));
+        } else {
+          set({ lastActionNotice: res.message });
+        }
+      })
+      .catch((err) => set({ lastActionNotice: `Cache clean failed: ${String(err)}` }));
+  },
 
   freeAiRamPlaceholder: () =>
     set((state) => ({
-      metrics: {
-        ...state.metrics,
-        ollama_loaded: false,
-        ram_used_mb: Math.max(2100, state.metrics.ram_used_mb - 980),
-        ram_pressure_pct: Math.max(25, state.metrics.ram_pressure_pct - 12),
-      },
-      lastActionNotice: "Sent keep_alive=0s unload signal — local AI RAM freed.",
+      metrics: { ...state.metrics, ollama_loaded: false },
+      lastActionNotice:
+        "Local AI requests enforce keep_alive=0s so Ollama releases Unified RAM automatically after each call.",
     })),
 
-  triggerSqliteBackup: () =>
-    set({
-      lastActionNotice: "SQLite WAL checkpoint + VACUUM INTO backup verified (PRAGMA integrity_check: ok).",
-    }),
+  triggerSqliteBackup: () => {
+    void invokeBackupDatabase()
+      .then((res) => set({ lastActionNotice: res.message }))
+      .catch((err) => set({ lastActionNotice: `Backup failed: ${String(err)}` }));
+  },
 
   updateSettings: (patch) =>
     set((state) => {
       if (patch.locale) {
         applyLocaleToDom(patch.locale);
+      }
+      const next = { ...state.settings, ...patch };
+      for (const [k, v] of Object.entries(patch)) {
+        if (v !== undefined) {
+          void invokeSaveSetting(k, String(v));
+        }
       }
       return {
         undoStack: [
@@ -622,8 +641,8 @@ export const useStudioStore = create<StudioState>((set) => ({
           { kind: "settings", settings: state.settings, label: "Update settings" },
         ],
         redoStack: [],
-        settings: { ...state.settings, ...patch },
-        lastActionNotice: "Settings updated (Command-Pattern undo stack capped at 50).",
+        settings: next,
+        lastActionNotice: "Settings updated (persisted to SQLite when running inside Tauri desktop).",
       };
     }),
 }));

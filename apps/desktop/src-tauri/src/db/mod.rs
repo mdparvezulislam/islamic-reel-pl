@@ -15,6 +15,7 @@ use std::process::Command;
 
 pub const APP_BUNDLE_ID: &str = "com.projuktilabs.islamic-reel-pl";
 pub const INITIAL_MIGRATION_SQL: &str = include_str!("../../migrations/0001_initial.sql");
+pub const MIGRATION_0002_SQL: &str = include_str!("../../migrations/0002_edition_and_references.sql");
 
 /// macOS convention: ~/Library/Application Support/com.projuktilabs.islamic-reel-pl/
 /// Overridable via ISLAMIC_REEL_DATA_DIR (or legacy HADITH_DATA_DIR).
@@ -93,6 +94,26 @@ pub fn init_database(data_dir: &Path, cache_dir: &Path) -> Result<PathBuf> {
     let conn = open_connection(&db_path)?;
     conn.execute_batch(INITIAL_MIGRATION_SQL)
         .context("Failed executing 0001_initial.sql migration")?;
+    // Idempotently apply 0002 only if `hadiths.edition_id` doesn't exist yet
+    let has_edition_id: bool = conn
+        .query_row(
+            "SELECT COUNT(*) > 0 FROM pragma_table_info('hadiths') WHERE name = 'edition_id'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or(false);
+    if !has_edition_id {
+        conn.execute_batch(MIGRATION_0002_SQL)
+            .context("Failed executing 0002_edition_and_references.sql migration")?;
+    }
+    conn.execute(
+        "INSERT OR REPLACE INTO db_meta (key, value, updated_at) VALUES ('migration_version', '2', datetime('now'))",
+        [],
+    )?;
+    conn.execute(
+        "INSERT OR REPLACE INTO db_meta (key, value, updated_at) VALUES ('vector_backend', 'rust_in_process_cosine_f32', datetime('now'))",
+        [],
+    )?;
     Ok(db_path)
 }
 
@@ -133,7 +154,9 @@ fn row_to_hadith(row: &Row<'_>) -> rusqlite::Result<HadithRecord> {
     let status = HadithVerificationStatus::from_db(&status_str).unwrap_or(HadithVerificationStatus::RAW);
 
     Ok(HadithRecord {
+        schema_version: "1.0.0".to_string(),
         id: row.get("id")?,
+        edition_id: row.get("edition_id")?,
         book_slug: row.get("book_slug")?,
         book_name_bn: row.get("book_name_bn")?,
         book_name_en: row.get("book_name_en")?,
@@ -147,11 +170,13 @@ fn row_to_hadith(row: &Row<'_>) -> rusqlite::Result<HadithRecord> {
         bangla_translation: row.get("bangla_translation")?,
         source_pdf_file: row.get("source_pdf_file")?,
         source_pdf_page: row.get("source_pdf_page")?,
+        printed_page: row.get("printed_page")?,
+        bbox_json: row.get("bbox_json")?,
         sha256_hash: row.get("sha256_hash")?,
         simhash_hex: row.get("simhash_hex")?,
         hijri_tags: serde_json::from_str(&hijri_json).unwrap_or_default(),
         topic_tags: serde_json::from_str(&topic_json).unwrap_or_default(),
-        status,
+        verification_status: status,
         duplicate_of_id: row.get("duplicate_of_id")?,
         similarity_score: row.get("similarity_score")?,
         approved_by: row.get("approved_by")?,
@@ -195,8 +220,13 @@ pub fn insert_hadith(conn: &Connection, input: &HadithInsert) -> Result<HadithRe
         .clone()
         .filter(|s| !s.trim().is_empty())
         .unwrap_or_else(|| simhash_hex(&combined));
+    let edition_id = input
+        .edition_id
+        .clone()
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("{}:{}", input.book_slug.trim(), input.edition.trim()));
     let status = input
-        .status
+        .verification_status
         .clone()
         .unwrap_or(HadithVerificationStatus::RAW);
     let now = Utc::now().to_rfc3339();
@@ -205,14 +235,15 @@ pub fn insert_hadith(conn: &Connection, input: &HadithInsert) -> Result<HadithRe
 
     conn.execute(
         "INSERT INTO hadiths (
-            id, book_slug, book_name_bn, book_name_en, edition, chapter_bn,
+            id, edition_id, book_slug, book_name_bn, book_name_en, edition, chapter_bn,
             hadith_number, narrator_bn, grade, grade_source, arabic_text,
-            bangla_translation, source_pdf_file, source_pdf_page, sha256_hash,
-            simhash_hex, hijri_tags_json, topic_tags_json, verification_status,
+            bangla_translation, source_pdf_file, source_pdf_page, printed_page, bbox_json,
+            sha256_hash, simhash_hex, hijri_tags_json, topic_tags_json, verification_status,
             created_at, updated_at
-        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?20)",
+        ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?23)",
         params![
             input.id.trim(),
+            edition_id,
             input.book_slug.trim(),
             input.book_name_bn.trim(),
             input.book_name_en.as_deref(),
@@ -226,6 +257,8 @@ pub fn insert_hadith(conn: &Connection, input: &HadithInsert) -> Result<HadithRe
             input.bangla_translation,
             input.source_pdf_file.trim(),
             input.source_pdf_page,
+            input.printed_page.as_deref(),
+            input.bbox_json.as_deref(),
             sha256_hash,
             simhash,
             hijri_json,
@@ -237,7 +270,7 @@ pub fn insert_hadith(conn: &Connection, input: &HadithInsert) -> Result<HadithRe
     .with_context(|| {
         format!(
             "Failed inserting hadith {}:{}",
-            input.book_slug, input.hadith_number
+            edition_id, input.hadith_number
         )
     })?;
 
@@ -334,6 +367,8 @@ pub fn list_lexicon(conn: &Connection) -> Result<Vec<LexiconEntry>> {
     }
     Ok(out)
 }
+
+
 
 pub fn upsert_lexicon_entry(conn: &Connection, entry: &LexiconEntryInput) -> Result<LexiconEntry> {
     let source = entry.source.trim();
@@ -434,6 +469,7 @@ pub fn list_approvals_for_job(conn: &Connection, job_id: &str) -> Result<Vec<App
     )?;
     let rows = stmt.query_map(params![job_id], |row| {
         Ok(ApprovalRecord {
+            schema_version: "1.0.0".to_string(),
             approval_id: row.get(0)?,
             job_id: row.get(1)?,
             hadith_id: row.get(2)?,
@@ -453,6 +489,8 @@ pub fn list_approvals_for_job(conn: &Connection, job_id: &str) -> Result<Vec<App
     }
     Ok(out)
 }
+
+
 
 // ---------------------------------------------------------------------------
 // QA Reports CRUD
@@ -485,6 +523,7 @@ pub fn list_qa_reports_for_job(conn: &Connection, job_id: &str) -> Result<Vec<Qa
     let rows = stmt.query_map(params![job_id], |row| {
         let passed_int: i64 = row.get(2)?;
         Ok(QaReportRecord {
+            schema_version: "1.0.0".to_string(),
             report_id: row.get(0)?,
             job_id: row.get(1)?,
             passed: passed_int != 0,
@@ -497,4 +536,47 @@ pub fn list_qa_reports_for_job(conn: &Connection, job_id: &str) -> Result<Vec<Qa
         out.push(r?);
     }
     Ok(out)
+}
+
+// ---------------------------------------------------------------------------
+// Persistent App Settings CRUD & Hadith Reference Clusters
+// ---------------------------------------------------------------------------
+
+pub fn set_setting(conn: &Connection, key: &str, value: &str) -> Result<()> {
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT INTO app_settings (key, value, updated_at)
+         VALUES (?1, ?2, ?3)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+        params![key.trim(), value, now],
+    )?;
+    Ok(())
+}
+
+pub fn list_settings(conn: &Connection) -> Result<std::collections::BTreeMap<String, String>> {
+    let mut stmt = conn.prepare("SELECT key, value FROM app_settings ORDER BY key ASC")?;
+    let rows = stmt.query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
+    let mut map = std::collections::BTreeMap::new();
+    for r in rows {
+        let (k, v) = r?;
+        map.insert(k, v);
+    }
+    Ok(map)
+}
+
+#[allow(dead_code)]
+pub fn link_hadith_reference(
+    conn: &Connection,
+    cluster_id: &str,
+    hadith_id: &str,
+    relation_type: &str,
+    similarity_score: Option<f64>,
+) -> Result<()> {
+    let now = Utc::now().to_rfc3339();
+    conn.execute(
+        "INSERT OR REPLACE INTO hadith_references (cluster_id, hadith_id, relation_type, similarity_score, verified_by_human, created_at)
+         VALUES (?1, ?2, ?3, ?4, 0, ?5)",
+        params![cluster_id.trim(), hadith_id.trim(), relation_type.trim(), similarity_score, now],
+    )?;
+    Ok(())
 }

@@ -1,6 +1,8 @@
 use crate::db::models::{
-    ApprovalRecord, HadithInsert, HadithVerificationStatus, LexiconEntryInput, PinnedComment,
-    PublishBridgeMeta, PublishBundle, PublishBundleAssets, QaReportRecord,
+    ApprovalRecord, AudioTracksConfig, FilmTimeline, HadithInsert, HadithVerificationStatus,
+    LayoutProfile, LexiconEntryInput, LockedReferenceBadge, PinnedComment, PlatformPublishMeta,
+    PublishBridgeMeta, PublishBundle, PublishBundleAssets, PublishBundlePlatforms, QaReportRecord,
+    SceneVfxParams, TimelineScene,
 };
 use crate::{db, dedupe, janitor, pipeline, planner, publisher_bridge, queue, security};
 use chrono::{NaiveDate, Weekday};
@@ -55,6 +57,7 @@ impl Drop for TempWorkspace {
 fn sample_hadith(id: &str, number: &str, grade_source: &str) -> HadithInsert {
     HadithInsert {
         id: id.to_string(),
+        edition_id: Some("sahih-bukhari:ifb-bd".to_string()),
         book_slug: "sahih-bukhari".to_string(),
         book_name_bn: "সহীহ বুখারী".to_string(),
         book_name_en: Some("Sahih al-Bukhari".to_string()),
@@ -68,11 +71,13 @@ fn sample_hadith(id: &str, number: &str, grade_source: &str) -> HadithInsert {
         bangla_translation: "সকল কাজ নিয়তের উপর নির্ভরশীল।".to_string(),
         source_pdf_file: "bukhari_vol1.pdf".to_string(),
         source_pdf_page: 12,
+        printed_page: Some("8".to_string()),
+        bbox_json: Some(r#"{"x":32,"y":120,"w":510,"h":140}"#.to_string()),
         sha256_hash: None,
         simhash_hex: None,
         hijri_tags: vec!["muharram".to_string()],
         topic_tags: vec!["intention".to_string()],
-        status: Some(HadithVerificationStatus::VERIFIED),
+        verification_status: Some(HadithVerificationStatus::VERIFIED),
     }
 }
 
@@ -150,6 +155,7 @@ fn hadith_unique_constraint_and_grade_source_required() {
     assert_eq!(db::list_lexicon(&conn).unwrap().len(), 1);
 
     let approval = ApprovalRecord {
+        schema_version: "1.0.0".to_string(),
         approval_id: "apr-1".to_string(),
         job_id: "job-1".to_string(),
         hadith_id: "h-1".to_string(),
@@ -168,6 +174,7 @@ fn hadith_unique_constraint_and_grade_source_required() {
     db::insert_qa_report(
         &conn,
         &QaReportRecord {
+            schema_version: "1.0.0".to_string(),
             report_id: "qa-1".to_string(),
             job_id: "job-1".to_string(),
             passed: true,
@@ -252,6 +259,27 @@ fn idempotency_key_duplicate_lock_and_outbox_bundle() {
             reference_line_bn: "সহীহ বুখারী ১".to_string(),
             grade_source: "ইমাম বুখারী".to_string(),
             body_bn: "সহীহ (ইমাম বুখারী)".to_string(),
+        },
+        platforms: PublishBundlePlatforms {
+            youtube_shorts: PlatformPublishMeta {
+                title_bn: "নিয়তের গুরুত্ব".to_string(),
+                description_bn: "সহীহ বুখারী ১".to_string(),
+                hashtags: vec!["#Hadith".to_string()],
+                scheduled_time_bd: None,
+            },
+            youtube_long: PlatformPublishMeta {
+                title_bn: "নিয়তের গুরুত্ব".to_string(),
+                description_bn: "সহীহ বুখারী ১".to_string(),
+                hashtags: vec!["#Hadith".to_string()],
+                scheduled_time_bd: None,
+            },
+            facebook: PlatformPublishMeta {
+                title_bn: "নিয়তের গুরুত্ব".to_string(),
+                description_bn: "সহীহ বুখারী ১".to_string(),
+                hashtags: vec!["#Hadith".to_string()],
+                scheduled_time_bd: None,
+            },
+            tiktok: None,
         },
         bridge: PublishBridgeMeta {
             mode: "manual".to_string(),
@@ -479,8 +507,8 @@ fn hijri_planner_and_visual_dna_rotation() {
 #[test]
 fn launchd_plist_generation_and_validation() {
     let plist = queue::generate_launchd_plist(
-        Path::new("/Users/dev/islamic-reel-pl"),
-        Path::new("/Users/dev/Library/Application Support/com.projuktilabs.islamic-reel-pl"),
+        "/Users/dev/islamic-reel-pl",
+        "/Users/dev/Library/Application Support/com.projuktilabs.islamic-reel-pl",
         2,
         30,
         3,
@@ -495,9 +523,9 @@ fn launchd_plist_generation_and_validation() {
     assert!(plist.contains("<integer>2</integer>"));
     assert!(plist.contains("<integer>30</integer>"));
 
-    assert!(queue::generate_launchd_plist(Path::new("/tmp"), Path::new("/tmp"), 24, 0, 1).is_err());
-    assert!(queue::generate_launchd_plist(Path::new("/tmp"), Path::new("/tmp"), 3, 60, 1).is_err());
-    assert!(queue::generate_launchd_plist(Path::new("/tmp"), Path::new("/tmp"), 3, 0, 0).is_err());
+    assert!(queue::generate_launchd_plist("/tmp", "/tmp", 24, 0, 1).is_err());
+    assert!(queue::generate_launchd_plist("/tmp", "/tmp", 3, 60, 1).is_err());
+    assert!(queue::generate_launchd_plist("/tmp", "/tmp", 3, 0, 0).is_err());
 }
 
 #[test]
@@ -550,4 +578,146 @@ fn secret_redaction_strips_telegram_and_webhook_secrets() {
     assert!(!out.contains("TEST_TELEGRAM_TOKEN_XYZ"));
     assert!(out.contains("[REDACTED:TELEGRAM_BOT_TOKEN]"));
     std::env::remove_var("TELEGRAM_BOT_TOKEN");
+}
+
+#[test]
+fn contract_models_match_json_schemas_and_require_grade_source() {
+    let badge = LockedReferenceBadge {
+        book_name_bn: "রিয়াদুস সালেহীন".to_string(),
+        hadith_number: "21".to_string(),
+        grade: "সহীহ".to_string(),
+        grade_source: "ইমাম বুখারী ও মুসলিম".to_string(),
+        narrator_bn: Some("কা'ব ইবনে মালিক (রাঃ)".to_string()),
+        source_pdf_file: "168_riyadus_saleheen_1-4.pdf".to_string(),
+        source_pdf_page: 45,
+        db_locked: true,
+    };
+    assert!(badge.validate().is_ok());
+
+    let mut missing_source = badge.clone();
+    missing_source.grade_source = "   ".to_string();
+    assert!(missing_source.validate().is_err(), "grade_source must be required");
+
+    let timeline = FilmTimeline {
+        schema_version: "1.0.0".to_string(),
+        project_id: "proj-rs-21".to_string(),
+        hadith_id: "rs-21".to_string(),
+        aspect_ratio: "9:16".to_string(),
+        fps: 30,
+        total_duration_sec: 18.0,
+        visual_dna_mood: "fajr_blue_gold".to_string(),
+        locked_reference_badge: badge,
+        scenes: vec![TimelineScene {
+            id: "s1".to_string(),
+            seed: 42,
+            scene_preset_id: "rehal_book".to_string(),
+            beat_role: "hook".to_string(),
+            start_sec: 0.0,
+            end_sec: 5.0,
+            camera_preset: "slow_push_in".to_string(),
+            transition: Some("crossfade".to_string()),
+            vfx_params: SceneVfxParams {
+                god_rays_intensity: 1.1,
+                dust_density: 0.7,
+                bloom_intensity: 0.45,
+                dof_enabled: true,
+            },
+            caption_bn: "সত্যবাদিতার পুরস্কার".to_string(),
+            arabic_overlay: None,
+        }],
+        word_timings_ref: "artifacts/align/abc.json".to_string(),
+        audio_tracks: AudioTracksConfig {
+            narration_path: "artifacts/voice/master.wav".to_string(),
+            voice_profile_id: Some("alim_deep".to_string()),
+            ambience_path: None,
+            ambience_gain_db: -24.0,
+            ambience_crossfade_sec: Some(2.0),
+            target_lufs: -14.0,
+            true_peak_dbtp: -1.0,
+            pre_lesson_silence_sec: 0.4,
+        },
+        layout_profile: LayoutProfile {
+            width: 1080,
+            height: 1920,
+            safe_top_px: 160,
+            safe_bottom_px: 340,
+            safe_side_px: 64,
+        },
+    };
+    let json = serde_json::to_string(&timeline).unwrap();
+    let roundtrip: FilmTimeline = serde_json::from_str(&json).unwrap();
+    assert_eq!(roundtrip, timeline);
+    assert!(json.contains("\"seed\":42"));
+    assert!(json.contains("\"grade_source\""));
+    assert!(json.contains("\"word_timings_ref\""));
+}
+
+#[test]
+fn edition_scoped_unique_and_reference_clusters() {
+    let ws = TempWorkspace::new("edition_unique");
+    let db_path = ws.init_db();
+    let conn = db::open_connection(&db_path).unwrap();
+
+    let mut ed1 = sample_hadith("rs-ed1-21", "21", "ইমাম বুখারী ও মুসলিম");
+    ed1.book_slug = "riyadus-saleheen".to_string();
+    ed1.edition_id = Some("rs:tawheed-2014".to_string());
+    ed1.source_pdf_file = "168_riyadus_saleheen_1-4.pdf".to_string();
+    ed1.source_pdf_page = 45;
+    db::insert_hadith(&conn, &ed1).unwrap();
+
+    // Different edition of same book MAY contain Hadith #21
+    let mut ed2 = ed1.clone();
+    ed2.id = "rs-ed2-21".to_string();
+    ed2.edition_id = Some("rs:islamic-foundation-2020".to_string());
+    db::insert_hadith(&conn, &ed2).unwrap();
+
+    // Duplicate within SAME edition_id MUST fail
+    let mut dup_same_ed = ed1.clone();
+    dup_same_ed.id = "rs-ed1-21-dup".to_string();
+    assert!(db::insert_hadith(&conn, &dup_same_ed).is_err());
+
+    // Reference cluster links cross-edition narrations
+    db::link_hadith_reference(&conn, "cluster-rs-21", "rs-ed1-21", "primary", Some(1.0)).unwrap();
+    db::link_hadith_reference(&conn, "cluster-rs-21", "rs-ed2-21", "cross_edition", Some(0.99)).unwrap();
+    let count: i64 = conn
+        .query_row(
+            "SELECT COUNT(*) FROM hadith_references WHERE cluster_id = 'cluster-rs-21'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, 2);
+
+    // Persistent settings round-trip
+    db::set_setting(&conn, "ui_theme", "light").unwrap();
+    let all = db::list_settings(&conn).unwrap();
+    assert_eq!(all.get("ui_theme").map(String::as_str), Some("light"));
+}
+
+#[tokio::test]
+async fn heavy_job_scheduler_reports_active_job_while_locked_and_db_lease_recovers() {
+    let scheduler = queue::HeavyJobScheduler::new();
+    assert_eq!(scheduler.active_job(), None);
+    {
+        let _guard = scheduler.acquire("render:rs-21").await;
+        // REGRESSION TEST: previously try_lock() returned None while held!
+        assert_eq!(scheduler.active_job().as_deref(), Some("render:rs-21"));
+    }
+    assert_eq!(scheduler.active_job(), None);
+
+    let ws = TempWorkspace::new("job_lease");
+    let db_path = ws.init_db();
+    let conn = db::open_connection(&db_path).unwrap();
+
+    queue::acquire_db_lease(&conn, "m1_heavy_job", 111, "ollama:qwen3.5", 60, 1000).unwrap();
+    // Another PID blocked while active
+    assert!(queue::acquire_db_lease(&conn, "m1_heavy_job", 222, "render", 60, 1010).is_err());
+    // Heartbeat extends expiry
+    assert!(queue::heartbeat_db_lease(&conn, "m1_heavy_job", 111, 120, 1050).unwrap());
+    // Still blocked at 1160 because heartbeat extended to 1170
+    assert!(queue::acquire_db_lease(&conn, "m1_heavy_job", 222, "render", 60, 1160).is_err());
+    // Expired crash recovery allows PID 222 to take over cleanly at 1175
+    let taken = queue::acquire_db_lease(&conn, "m1_heavy_job", 222, "render", 60, 1175).unwrap();
+    assert_eq!(taken.owner_pid, 222);
+    assert!(queue::release_db_lease(&conn, "m1_heavy_job", 222).unwrap());
 }

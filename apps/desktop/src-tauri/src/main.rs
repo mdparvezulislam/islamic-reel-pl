@@ -14,8 +14,7 @@ mod security;
 #[cfg(test)]
 mod tests;
 
-use chrono::{NaiveDate, Utc};
-use db::models::{HadithInsert, HadithRecord, LexiconEntry, LexiconEntryInput};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use tauri::State;
 
@@ -26,7 +25,7 @@ struct AppState {
     scheduler: queue::HeavyJobScheduler,
 }
 
-fn redact_err<E: std::fmt::Display>(err: E) -> String {
+fn redact_err(err: impl std::fmt::Display) -> String {
     security::redact_secrets(&err.to_string())
 }
 
@@ -42,7 +41,7 @@ fn clean_cache(state: State<'_, AppState>) -> Result<u64, String> {
 
 #[tauri::command]
 fn backup_database(state: State<'_, AppState>) -> Result<serde_json::Value, String> {
-    let ts = Utc::now().format("%Y%m%dT%H%M%SZ");
+    let ts = chrono::Utc::now().format("%Y%m%dT%H%M%SZ");
     let dest = state
         .data_dir
         .join("vault/backups")
@@ -61,34 +60,79 @@ fn get_vault_info(state: State<'_, AppState>) -> serde_json::Value {
         "data_dir": state.data_dir.to_string_lossy(),
         "cache_dir": state.cache_dir.to_string_lossy(),
         "db_path": state.db_path.to_string_lossy(),
+        "vector_backend": "rust_in_process_cosine_f32",
         "schema_contracts_count": db::generated_manifest::SCHEMA_CONTRACTS.len(),
+        "active_heavy_job": state.scheduler.active_job(),
         "ai_router": ai_router::router_status(),
         "publisher_bridge": publisher_bridge::current_bridge_config(),
     })
 }
 
 #[tauri::command]
+fn list_settings(state: State<'_, AppState>) -> Result<BTreeMap<String, String>, String> {
+    let conn = db::open_connection(&state.db_path).map_err(redact_err)?;
+    db::list_settings(&conn).map_err(redact_err)
+}
+
+#[tauri::command]
+fn save_setting(
+    state: State<'_, AppState>,
+    key: String,
+    value: String,
+) -> Result<bool, String> {
+    let conn = db::open_connection(&state.db_path).map_err(redact_err)?;
+    db::set_setting(&conn, &key, &value).map_err(redact_err)?;
+    Ok(true)
+}
+
+#[tauri::command]
+fn acquire_job_lease(
+    state: State<'_, AppState>,
+    job_label: String,
+    ttl_sec: Option<i64>,
+) -> Result<queue::JobLeaseRecord, String> {
+    let conn = db::open_connection(&state.db_path).map_err(redact_err)?;
+    let now = chrono::Utc::now().timestamp();
+    queue::acquire_db_lease(
+        &conn,
+        queue::HEAVY_JOB_RESOURCE_KEY,
+        std::process::id(),
+        &job_label,
+        ttl_sec.unwrap_or(queue::DEFAULT_LEASE_TTL_SEC),
+        now,
+    )
+    .map_err(redact_err)
+}
+
+#[tauri::command]
+fn release_job_lease(state: State<'_, AppState>) -> Result<bool, String> {
+    let conn = db::open_connection(&state.db_path).map_err(redact_err)?;
+    queue::release_db_lease(&conn, queue::HEAVY_JOB_RESOURCE_KEY, std::process::id())
+        .map_err(redact_err)
+}
+
+#[tauri::command]
 fn list_hadiths(
     state: State<'_, AppState>,
-    status: Option<String>,
+    status_filter: Option<String>,
     limit: Option<i64>,
     offset: Option<i64>,
-) -> Result<Vec<HadithRecord>, String> {
+) -> Result<Vec<db::models::HadithRecord>, String> {
     let conn = db::open_connection(&state.db_path).map_err(redact_err)?;
-    db::list_hadiths(&conn, status.as_deref(), limit, offset).map_err(redact_err)
+    db::list_hadiths(&conn, status_filter.as_deref(), limit, offset).map_err(redact_err)
 }
 
 #[tauri::command]
 fn insert_hadith(
     state: State<'_, AppState>,
-    record: HadithInsert,
-) -> Result<HadithRecord, String> {
+    record: db::models::HadithInsert,
+) -> Result<db::models::HadithRecord, String> {
     let conn = db::open_connection(&state.db_path).map_err(redact_err)?;
     db::insert_hadith(&conn, &record).map_err(redact_err)
 }
 
 #[tauri::command]
-fn list_lexicon(state: State<'_, AppState>) -> Result<Vec<LexiconEntry>, String> {
+fn list_lexicon(state: State<'_, AppState>) -> Result<Vec<db::models::LexiconEntry>, String> {
     let conn = db::open_connection(&state.db_path).map_err(redact_err)?;
     db::list_lexicon(&conn).map_err(redact_err)
 }
@@ -96,27 +140,27 @@ fn list_lexicon(state: State<'_, AppState>) -> Result<Vec<LexiconEntry>, String>
 #[tauri::command]
 fn upsert_lexicon_entry(
     state: State<'_, AppState>,
-    entry: LexiconEntryInput,
-) -> Result<LexiconEntry, String> {
+    entry: db::models::LexiconEntryInput,
+) -> Result<db::models::LexiconEntry, String> {
     let conn = db::open_connection(&state.db_path).map_err(redact_err)?;
     db::upsert_lexicon_entry(&conn, &entry).map_err(redact_err)
 }
 
 #[tauri::command]
 fn run_daily_plan(
-    date: Option<String>,
-    hijri_month: Option<u8>,
-    previous_mood: Option<String>,
+    iso_date: Option<String>,
+    last_mood: Option<String>,
     count: Option<usize>,
 ) -> Result<planner::DailyPlan, String> {
-    let target_date = match date.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(raw) => NaiveDate::parse_from_str(raw, "%Y-%m-%d").map_err(redact_err)?,
-        None => Utc::now().date_naive(),
+    let date = if let Some(raw) = iso_date.filter(|s| !s.trim().is_empty()) {
+        chrono::NaiveDate::parse_from_str(raw.trim(), "%Y-%m-%d").map_err(redact_err)?
+    } else {
+        chrono::Utc::now().date_naive()
     };
     Ok(planner::build_daily_plan(
-        target_date,
-        hijri_month,
-        previous_mood.as_deref(),
+        date,
+        None,
+        last_mood.as_deref(),
         count.unwrap_or(1),
     ))
 }
@@ -124,23 +168,24 @@ fn run_daily_plan(
 #[tauri::command]
 fn generate_launchd_plist(
     state: State<'_, AppState>,
-    repo_root: Option<String>,
+    repo_root: String,
     hour: u8,
     minute: u8,
     count: u32,
 ) -> Result<String, String> {
-    let root = match repo_root.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
-        Some(custom) => PathBuf::from(custom),
-        None => std::env::current_dir().map_err(redact_err)?,
-    };
-    queue::generate_launchd_plist(&root, &state.data_dir, hour, minute, count).map_err(redact_err)
+    queue::generate_launchd_plist(
+        &repo_root,
+        &state.data_dir.to_string_lossy(),
+        hour,
+        minute,
+        count,
+    )
+    .map_err(redact_err)
 }
 
 #[tauri::command]
-fn check_stage_invalidation(stage: String) -> Result<Vec<String>, String> {
-    pipeline::invalidate_from_stage(&stage)
-        .map(|stages| stages.into_iter().map(str::to_string).collect())
-        .map_err(redact_err)
+fn check_stage_invalidation(stage: String) -> Result<Vec<&'static str>, String> {
+    pipeline::invalidate_from_stage(&stage).map_err(redact_err)
 }
 
 #[tauri::command]
@@ -161,6 +206,11 @@ fn main() {
     let db_path = db::init_database(&data_dir, &cache_dir)
         .expect("Failed to initialize macOS Application Support SQLite vault");
 
+    // Recover any stale/crashed job leases from prior abnormal exits
+    if let Ok(conn) = db::open_connection(&db_path) {
+        let _ = queue::recover_expired_leases(&conn, chrono::Utc::now().timestamp());
+    }
+
     let state = AppState {
         data_dir,
         cache_dir,
@@ -175,6 +225,10 @@ fn main() {
             clean_cache,
             backup_database,
             get_vault_info,
+            list_settings,
+            save_setting,
+            acquire_job_lease,
+            release_job_lease,
             list_hadiths,
             insert_hadith,
             list_lexicon,

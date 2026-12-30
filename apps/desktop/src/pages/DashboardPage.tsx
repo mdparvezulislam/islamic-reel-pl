@@ -193,7 +193,16 @@ export function DashboardPage() {
           <SectionTitle
             title="Phase 0 Risk Spike Scorecard"
             subtitle="Honest pre-scale verification gates synced from docs/PHASE0_SPIKE_SCORECARD.md"
-            action={<Pill tone="warning">5 PENDING</Pill>}
+            action={
+              <div className="flex items-center gap-1.5">
+                <Pill tone="verified">
+                  {PHASE0_SCORECARD.filter((s) => s.status === "PASS").length} PASS
+                </Pill>
+                <Pill tone="warning">
+                  {PHASE0_SCORECARD.filter((s) => s.status !== "PASS").length} PENDING
+                </Pill>
+              </div>
+            }
           />
           <div className="divide-y divide-studio-border border border-studio-border rounded-control overflow-hidden">
             {PHASE0_SCORECARD.map((spike) => (
