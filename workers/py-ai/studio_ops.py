@@ -44,6 +44,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 from datetime import datetime, timezone
 
@@ -517,6 +518,8 @@ def cmd_approval_save(hadith_id: str, script_text: str, note: str = "") -> dict:
 
 
 def cmd_script_generate(hadith_id: str, engine: str = "auto") -> dict:
+    from spoken_bangla_style import build_spoken_script_prompt
+
     load_env_local()
     conn = connect_db()
     row = conn.execute("SELECT * FROM hadiths WHERE id = ? LIMIT 1", (hadith_id,)).fetchone()
@@ -525,17 +528,7 @@ def cmd_script_generate(hadith_id: str, engine: str = "auto") -> dict:
         raise ValueError(f"Hadith not found: {hadith_id}")
     h = dict(row)
 
-    prompt = (
-        "তুমি একজন বিনয়ী, প্রাজ্ঞ বাংলাদেশি আলেম ও ইসলামিক ভিডিও স্ক্রিপ্ট রাইটার। "
-        "নিচের সহীহ হাদিসের তথ্যের ওপর ভিত্তি করে একটি ২৫–৪৫ সেকেন্ডের সংক্ষিপ্ত, হৃদয়স্পর্শী, "
-        "শুদ্ধ প্রমিত বাংলায় ভিডিও ভয়েসওভার স্ক্রিপ্ট লেখো। "
-        "কঠোর নিয়ম: কোনো তথ্য, হাদিস নম্বর বা গ্রেড বানাবে না; কেবল প্রদত্ত তথ্য ব্যবহার করবে। "
-        "ফরম্যাট: [হুক], [হাদিস সূত্র ও মূল কথা], [নীরব বিরতি +400ms], [মূল শিক্ষা], [সমাপনী]।\n\n"
-        f"গ্রন্থ: {h['book_name_bn']} | হাদিস নম্বর: {h['hadith_number']} | "
-        f"মান: {h['grade']} ({h['grade_source']})\n"
-        f"রাবী: {h['narrator_bn']}\n"
-        f"বাংলা অনুবাদ: {h['bangla_translation']}\n"
-    )
+    prompt = build_spoken_script_prompt(h)
 
     # Try Ollama first (with mandatory keep_alive: 0) when requested/auto
     if engine in ("auto", "ollama"):
@@ -843,6 +836,104 @@ def cmd_publish_draft(job_id: str, platform: str = "both") -> dict:
     }
 
 
+def scan_cleanup_candidates() -> dict:
+    exp_root = DATA_DIR / "vault/exports"
+    apr_root = DATA_DIR / "vault/approvals"
+    broken_exports: list[dict] = []
+    orphan_approvals: list[dict] = []
+    valid_jobs: set[str] = set()
+
+    if exp_root.exists():
+        for d in sorted(exp_root.iterdir()):
+            if not d.is_dir():
+                continue
+            mp4 = d / "video_9x16.mp4"
+            if mp4.exists() and mp4.stat().st_size > 10_000:
+                valid_jobs.add(d.name)
+            else:
+                broken_exports.append({
+                    "job_id": d.name,
+                    "bytes": dir_size_bytes(d),
+                    "reason": "Missing or empty video_9x16.mp4",
+                })
+    if apr_root.exists():
+        for d in sorted(apr_root.iterdir()):
+            if d.is_dir() and d.name not in valid_jobs:
+                orphan_approvals.append({
+                    "job_id": d.name,
+                    "bytes": dir_size_bytes(d),
+                    "reason": "Approval folder has no matching rendered MP4",
+                })
+    total_reclaim = sum(x["bytes"] for x in broken_exports) + sum(x["bytes"] for x in orphan_approvals)
+    return {
+        "broken_exports": broken_exports,
+        "orphan_approvals": orphan_approvals,
+        "reclaimable_bytes": total_reclaim,
+        "count": len(broken_exports) + len(orphan_approvals),
+    }
+
+
+def cmd_cleanup_exports(include_cache: bool = True) -> dict:
+    info = scan_cleanup_candidates()
+    removed: list[str] = []
+    freed = 0
+    for item in info["broken_exports"]:
+        p = DATA_DIR / "vault/exports" / pathlib.Path(item["job_id"]).name
+        if p.exists():
+            freed += dir_size_bytes(p)
+            shutil.rmtree(p, ignore_errors=True)
+            removed.append(f"exports/{item['job_id']}")
+    for item in info["orphan_approvals"]:
+        p = DATA_DIR / "vault/approvals" / pathlib.Path(item["job_id"]).name
+        if p.exists():
+            freed += dir_size_bytes(p)
+            shutil.rmtree(p, ignore_errors=True)
+            removed.append(f"approvals/{item['job_id']}")
+    if include_cache:
+        c = cmd_clean_cache()
+        freed += int(c.get("freed_mb", 0) * 1024 * 1024)
+    return {
+        "ok": True,
+        "removed": removed,
+        "freed_bytes": freed,
+        "message": f"Cleaned {len(removed)} broken/orphan folder(s) & Tier-2 cache (freed {freed / (1024 * 1024):.1f} MB).",
+    }
+
+
+def cmd_indexer_start(pdf_file: str, start_page: int | None = None, max_pages: int = 20) -> dict:
+    import book_indexer
+
+    safe = pathlib.Path(pdf_file).name
+    st = book_indexer.get_status(safe)["jobs"]
+    if st and st[0]["status"] == "RUNNING":
+        return {"ok": True, "already_running": True, "job": st[0]}
+
+    py_bin = REPO_ROOT / "workers/py-ai/.venv/bin/python"
+    script = REPO_ROOT / "workers/py-ai/book_indexer.py"
+    cmd = [str(py_bin), str(script), "run", "--file", safe, "--max-pages", str(max(1, min(100, max_pages))), "--delay", "1.2"]
+    if start_page is not None and start_page >= 1:
+        cmd += ["--start", str(start_page)]
+
+    log_path = CACHE_DIR / "book_indexer.log"
+    log_path.parent.mkdir(parents=True, exist_ok=True)
+    log_fh = open(log_path, "ab")
+    proc = subprocess.Popen(
+        cmd,
+        stdout=log_fh,
+        stderr=log_fh,
+        stdin=subprocess.DEVNULL,
+        start_new_session=True,
+    )
+    time.sleep(0.35)
+    return {
+        "ok": True,
+        "pid": proc.pid,
+        "pdf_file": safe,
+        "max_pages": max_pages,
+        "message": f"Serial indexing started in background for {safe} ({max_pages} page batch).",
+    }
+
+
 def cmd_delete_export(job_id: str) -> dict:
     safe_job = pathlib.Path(job_id).name
     if not safe_job or safe_job in (".", ".."):
@@ -914,11 +1005,16 @@ def cmd_open_path(rel_target: str) -> dict:
 
 
 def cmd_summary() -> dict:
+    import book_indexer
+
     load_env_local()
     conn = connect_db()
+    book_indexer.ensure_schema(conn)
     books = [dict(r) for r in conn.execute("SELECT * FROM books ORDER BY created_at DESC").fetchall()]
     hadiths = []
-    for r in conn.execute("SELECT * FROM hadiths ORDER BY source_pdf_page ASC, hadith_number ASC").fetchall():
+    for r in conn.execute(
+        "SELECT * FROM hadiths ORDER BY CASE WHEN sort_order IS NULL OR sort_order = 0 THEN 999999 ELSE sort_order END ASC, source_pdf_page ASC, hadith_number ASC"
+    ).fetchall():
         d = dict(r)
         d["schema_version"] = "1.0.0"
         d["hijri_tags"] = json.loads(d.pop("hijri_tags_json", "[]") or "[]")
@@ -1005,6 +1101,8 @@ def cmd_summary() -> dict:
         "qa_reports": qa_reports,
         "embeddings_count": emb_count,
         "exports": exports,
+        "index_progress": book_indexer.get_status()["jobs"],
+        "cleanup_preview": scan_cleanup_candidates(),
         "backups": list_backups(),
         "scene_plates": list_scene_plates(),
         "metrics": cmd_metrics(),
@@ -1241,6 +1339,19 @@ def main() -> None:
     de = sub.add_parser("delete-export")
     de.add_argument("--job-id", required=True)
 
+    sub.add_parser("cleanup-exports")
+
+    ist = sub.add_parser("indexer-status")
+    ist.add_argument("--file", default=None)
+
+    ipa = sub.add_parser("indexer-pause")
+    ipa.add_argument("--file", required=True)
+
+    irn = sub.add_parser("indexer-start")
+    irn.add_argument("--file", required=True)
+    irn.add_argument("--start", type=int, default=None)
+    irn.add_argument("--max-pages", type=int, default=20)
+
     gp = sub.add_parser("generate-plist")
     gp.add_argument("--hour", default=2, type=int)
     gp.add_argument("--minute", default=0, type=int)
@@ -1334,6 +1445,16 @@ def main() -> None:
         out = cmd_publish_draft(args.job_id, args.platform)
     elif args.cmd == "delete-export":
         out = cmd_delete_export(args.job_id)
+    elif args.cmd == "cleanup-exports":
+        out = cmd_cleanup_exports(True)
+    elif args.cmd == "indexer-status":
+        import book_indexer
+        out = book_indexer.get_status(args.file)
+    elif args.cmd == "indexer-pause":
+        import book_indexer
+        out = book_indexer.request_pause(args.file)
+    elif args.cmd == "indexer-start":
+        out = cmd_indexer_start(args.file, args.start, args.max_pages)
     elif args.cmd == "generate-plist":
         out = cmd_generate_plist(args.hour, args.minute, args.count)
     elif args.cmd == "open-path":

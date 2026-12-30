@@ -30,6 +30,7 @@ interface PublishDiag {
 export function RenderQueuePage() {
   const {
     vaultExports,
+    cleanupPreview,
     hadiths,
     selectedHadithId,
     publishAttempts,
@@ -38,6 +39,7 @@ export function RenderQueuePage() {
     runOneClickReel,
     createPublishDraft,
     deleteExportLive,
+    cleanupBrokenExports,
     openVaultPath,
     setNotice,
   } = useStudioStore();
@@ -83,6 +85,21 @@ export function RenderQueuePage() {
           subtitle="Stored in your protected local Vault. Streaming uses HTTP 206 byte ranges with poster previews."
           action={
             <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const msg = cleanupPreview?.count
+                    ? `Clean ${cleanupPreview.count} broken/orphan video folder(s) and Tier-2 cache? (All valid MP4s stay safe.)`
+                    : "Clean Tier-2 cache & any empty/broken export folders? (All valid MP4s stay safe.)";
+                  if (window.confirm(msg)) void cleanupBrokenExports();
+                }}
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-control text-xs font-medium border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated text-studio-text"
+              >
+                <Trash2 className="w-3.5 h-3.5 text-studio-warning" />
+                <span>
+                  Cleanup{cleanupPreview && cleanupPreview.count > 0 ? ` (${cleanupPreview.count})` : ""}
+                </span>
+              </button>
               <button
                 type="button"
                 disabled={checkingFb}

@@ -317,6 +317,43 @@ function attachStudioMiddleware(
         return;
       }
 
+      if (req.method === "POST" && url.pathname === "/api/exports/cleanup") {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(["cleanup-exports"]));
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/indexer/status") {
+        const file = url.searchParams.get("file");
+        const args = file ? ["indexer-status", "--file", path.basename(file)] : ["indexer-status"];
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store");
+        res.end(await runOps(args));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/indexer/start") {
+        const body = await readJsonBody(req);
+        const args = [
+          "indexer-start",
+          "--file", path.basename(String(body.file || "168_riyadus_saleheen_1-4.pdf")),
+          "--max-pages", String(Math.max(1, Math.min(100, Number(body.maxPages || 20)))),
+        ];
+        if (body.startPage && Number(body.startPage) >= 1) {
+          args.push("--start", String(Number(body.startPage)));
+        }
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(args));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/indexer/pause") {
+        const body = await readJsonBody(req);
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(["indexer-pause", "--file", path.basename(String(body.file || "168_riyadus_saleheen_1-4.pdf"))]));
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/api/system/open") {
         const body = await readJsonBody(req);
         res.setHeader("Content-Type", "application/json; charset=utf-8");

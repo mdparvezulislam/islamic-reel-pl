@@ -199,10 +199,31 @@ export interface LiveModelRow {
   path_hint: string;
 }
 
+export interface BookIndexProgress {
+  pdf_file: string;
+  total_pages: number;
+  last_completed_page: number;
+  status: "IDLE" | "RUNNING" | "PAUSED" | "COMPLETED" | "ERROR";
+  hadiths_found: number;
+  pages_skipped: number;
+  errors_count: number;
+  last_message?: string | null;
+  pct: number;
+  updated_at: string;
+}
+
+export interface CleanupPreview {
+  broken_exports: Array<{ job_id: string; bytes: number; reason: string }>;
+  orphan_approvals: Array<{ job_id: string; bytes: number; reason: string }>;
+  reclaimable_bytes: number;
+  count: number;
+}
+
 export interface RealHadithRow extends HadithRecord {
   is_demo?: boolean;
   printed_page?: string | null;
   bbox_json?: string | null;
+  spoken_script_bn?: string | null;
 }
 
 export interface TimelineBeat {
@@ -259,6 +280,8 @@ interface StudioState {
   durationSec: number;
   scenePlates: ScenePlateItem[];
   vaultExports: VaultExportItem[];
+  indexProgress: BookIndexProgress[];
+  cleanupPreview: CleanupPreview | null;
   backups: BackupItem[];
   pipelineJobs: PipelineJobRow[];
   publishAttempts: PublishAttemptRow[];
@@ -290,6 +313,9 @@ interface StudioState {
   saveVoiceProfileLive: (profile: VoiceProfile) => Promise<void>;
   createPublishDraft: (jobId: string, platform: "both" | "youtube" | "facebook") => Promise<void>;
   deleteExportLive: (jobId: string) => Promise<void>;
+  cleanupBrokenExports: () => Promise<void>;
+  startBookIndexer: (pdfFile: string, startPage?: number, maxPages?: number) => Promise<void>;
+  pauseBookIndexer: (pdfFile: string) => Promise<void>;
   openVaultPath: (relPath: string) => Promise<void>;
   setActiveRoute: (route: StudioRoute) => void;
   setMobileNavOpen: (open: boolean) => void;
@@ -365,6 +391,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   durationSec: 22,
   scenePlates: [],
   vaultExports: [],
+  indexProgress: [],
+  cleanupPreview: null,
   backups: [],
   pipelineJobs: [],
   publishAttempts: [],
@@ -482,6 +510,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
             qa_thumb_url: e.qa_thumb_url ? apiUrl(e.qa_thumb_url) : null,
           })),
           backups: data.backups || [],
+          indexProgress: data.index_progress || [],
+          cleanupPreview: data.cleanup_preview || null,
           scenePlates: (data.scene_plates || []).map((p: ScenePlateItem) => ({
             ...p,
             url: apiUrl(p.url),
@@ -824,6 +854,68 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     } catch (err) {
       set({
         lastActionNotice: `Delete export error: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+    }
+  },
+
+  cleanupBrokenExports: async () => {
+    try {
+      const res = await fetch(apiUrl("/api/exports/cleanup"), { method: "POST" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Cleanup failed");
+      await get().hydrateFromVault(true);
+      set({
+        lastActionNotice: String(json.message || "Cleanup finished."),
+        noticeTone: "success",
+      });
+    } catch (err) {
+      set({
+        lastActionNotice: `Cleanup error: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+    }
+  },
+
+  startBookIndexer: async (pdfFile, startPage, maxPages = 20) => {
+    try {
+      const res = await fetch(apiUrl("/api/indexer/start"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file: pdfFile, startPage: startPage ?? null, maxPages }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to start indexer");
+      await get().hydrateFromVault(true);
+      set({
+        lastActionNotice: String(json.message || `Serial indexing started for ${pdfFile}.`),
+        noticeTone: "success",
+      });
+    } catch (err) {
+      set({
+        lastActionNotice: `Indexer error: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+    }
+  },
+
+  pauseBookIndexer: async (pdfFile) => {
+    try {
+      const res = await fetch(apiUrl("/api/indexer/pause"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ file: pdfFile }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Pause failed");
+      await get().hydrateFromVault(true);
+      set({
+        lastActionNotice: `Paused serial indexing for ${pdfFile}.`,
+        noticeTone: "info",
+      });
+    } catch (err) {
+      set({
+        lastActionNotice: `Pause error: ${err instanceof Error ? err.message : String(err)}`,
         noticeTone: "error",
       });
     }

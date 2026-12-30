@@ -25,6 +25,7 @@ export function App() {
   const {
     activeRoute,
     theme,
+    indexProgress,
     lastActionNotice,
     noticeTone,
     renderProgress,
@@ -39,6 +40,14 @@ export function App() {
   useEffect(() => {
     void hydrateFromVault();
   }, [hydrateFromVault]);
+
+  // Auto-refresh live Vault while serial PDF indexer is actively running
+  const hasRunningIndexer = indexProgress.some((j) => j.status === "RUNNING");
+  useEffect(() => {
+    if (!hasRunningIndexer) return;
+    const t = window.setInterval(() => void hydrateFromVault(true), 4000);
+    return () => window.clearInterval(t);
+  }, [hasRunningIndexer, hydrateFromVault]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;

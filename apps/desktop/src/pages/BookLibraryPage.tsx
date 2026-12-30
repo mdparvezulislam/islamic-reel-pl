@@ -22,8 +22,18 @@ const PDF_MODE_LABELS: Record<PdfMode, { label: string; tone: "verified" | "warn
 };
 
 export function BookLibraryPage() {
-  const { books, isBusyAction, isLiveVault, importPdfFile, extractNextPages, setActiveRoute } =
-    useStudioStore();
+  const {
+    books,
+    indexProgress,
+    isBusyAction,
+    isLiveVault,
+    importPdfFile,
+    extractNextPages,
+    startBookIndexer,
+    pauseBookIndexer,
+    setActiveRoute,
+  } = useStudioStore();
+  const [batchSize, setBatchSize] = useState(25);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -198,55 +208,117 @@ export function BookLibraryPage() {
             <div className="divide-y divide-studio-border">
               {books.map((book) => {
                 const modeInfo = PDF_MODE_LABELS[book.pdf_mode] ?? PDF_MODE_LABELS.scanned;
+                const prog = indexProgress.find((p) => p.pdf_file === book.file_name);
+                const isRunning = prog?.status === "RUNNING";
                 return (
                   <article
                     key={book.id}
-                    className="py-4 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    className="py-4 first:pt-1 last:pb-1 space-y-3"
                   >
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-sm font-semibold font-bangla text-studio-text truncate">
-                          {book.title_bn}
-                        </h3>
-                        <Pill tone={modeInfo.tone}>{modeInfo.label}</Pill>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-sm font-semibold font-bangla text-studio-text truncate">
+                            {book.title_bn}
+                          </h3>
+                          <Pill tone={modeInfo.tone}>{modeInfo.label}</Pill>
+                          {prog && (
+                            <Pill
+                              tone={
+                                prog.status === "COMPLETED"
+                                  ? "verified"
+                                  : isRunning
+                                    ? "accent"
+                                    : "warning"
+                              }
+                            >
+                              {prog.status}
+                            </Pill>
+                          )}
+                        </div>
+                        <p className="text-xs text-studio-muted truncate">{book.title_en}</p>
+                        <p className="text-[11px] font-mono text-studio-subtle flex flex-wrap items-center gap-1.5">
+                          <FileText className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{book.file_name}</span>
+                          <span>·</span>
+                          <span className="tabular-nums">{book.pages} pages</span>
+                          <span>·</span>
+                          <span>{book.edition}</span>
+                        </p>
                       </div>
-                      <p className="text-xs text-studio-muted truncate">{book.title_en}</p>
-                      <p className="text-[11px] font-mono text-studio-subtle flex flex-wrap items-center gap-1.5">
-                        <FileText className="w-3 h-3 shrink-0" />
-                        <span className="truncate">{book.file_name}</span>
-                        <span>·</span>
-                        <span className="tabular-nums">{book.pages} pages</span>
-                        <span>·</span>
-                        <span>{book.edition}</span>
-                      </p>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPreviewBook({ file: book.file_name, pages: book.pages || 100, title: book.title_bn });
+                            setPreviewPage(1);
+                          }}
+                          className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-medium border border-studio-border bg-studio-surface hover:bg-studio-elevated text-studio-text"
+                        >
+                          <Eye className="w-3.5 h-3.5" />
+                          <span>Browse</span>
+                        </button>
+                        <select
+                          aria-label="Pages per serial batch"
+                          value={batchSize}
+                          onChange={(e) => setBatchSize(Number(e.target.value))}
+                          className="min-h-[34px] px-2 rounded-control text-xs font-mono bg-studio-bg border border-studio-border"
+                        >
+                          <option value={10}>10p batch</option>
+                          <option value={25}>25p batch</option>
+                          <option value={50}>50p batch</option>
+                          <option value={100}>100p batch</option>
+                        </select>
+                        {isRunning ? (
+                          <button
+                            type="button"
+                            onClick={() => void pauseBookIndexer(book.file_name)}
+                            className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-semibold bg-studio-warning-soft text-studio-warning"
+                          >
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            <span>Pause</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={!isLiveVault}
+                            onClick={() => void startBookIndexer(book.file_name, undefined, batchSize)}
+                            className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover disabled:opacity-50"
+                          >
+                            <Sparkles className="w-3.5 h-3.5" />
+                            <span>{prog && prog.last_completed_page > 0 ? "Resume Serial Scan" : "Start Serial Scan"}</span>
+                          </button>
+                        )}
+                      </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setPreviewBook({ file: book.file_name, pages: book.pages || 100, title: book.title_bn });
-                          setPreviewPage(1);
-                        }}
-                        className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-medium border border-studio-border bg-studio-surface hover:bg-studio-elevated text-studio-text"
-                      >
-                        <Eye className="w-3.5 h-3.5" />
-                        <span>Browse Pages</span>
-                      </button>
-                      <button
-                        type="button"
-                        disabled={isBusyAction}
-                        onClick={() => {
-                          void extractNextPages(book.file_name, undefined, 2).then(() =>
-                            setActiveRoute("vault")
-                          );
-                        }}
-                        className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-semibold bg-studio-accent-soft text-studio-accent hover:bg-studio-accent hover:text-studio-accent-ink transition-colors disabled:opacity-50"
-                      >
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>Extract 2 Pages</span>
-                      </button>
-                    </div>
+                    {/* Serial Background Progress Bar */}
+                    {prog && (
+                      <div className="p-3 rounded-control bg-studio-elevated space-y-1.5 text-xs">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <span className="font-mono text-[11px] text-studio-text tabular-nums">
+                            Page {prog.last_completed_page}/{prog.total_pages} ({prog.pct}%) · {prog.hadiths_found} Hadiths · {prog.pages_skipped} skipped
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveRoute("vault")}
+                            className="text-[11px] font-medium text-studio-accent hover:underline"
+                          >
+                            View in Vault →
+                          </button>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-studio-surface overflow-hidden">
+                          <div
+                            className="h-full rounded-full bg-studio-accent transition-all duration-300"
+                            style={{ width: `${Math.max(2, prog.pct)}%` }}
+                          />
+                        </div>
+                        {prog.last_message && (
+                          <p className="text-[11px] text-studio-muted truncate">{prog.last_message}</p>
+                        )}
+                      </div>
+                    )}
                   </article>
                 );
               })}

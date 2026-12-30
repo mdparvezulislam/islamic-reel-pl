@@ -717,6 +717,38 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
             ],
             None,
         ),
+        ("POST", "/api/exports/cleanup") => (vec!["cleanup-exports".into()], None),
+        ("GET", "/api/indexer/status") => {
+            let mut a = vec!["indexer-status".into()];
+            if let Some(f) = query.get("file").filter(|s| !s.is_empty()) {
+                a.push("--file".into());
+                a.push(sanitize_name(f));
+            }
+            (a, None)
+        }
+        ("POST", "/api/indexer/start") => {
+            let mut a = vec![
+                "indexer-start".into(),
+                "--file".into(),
+                sanitize_name(&json_str(&parsed_body, "file", "168_riyadus_saleheen_1-4.pdf")),
+                "--max-pages".into(),
+                json_str(&parsed_body, "maxPages", "20"),
+            ];
+            let sp = json_str(&parsed_body, "startPage", "");
+            if !sp.is_empty() && sp != "0" && sp != "null" {
+                a.push("--start".into());
+                a.push(sp);
+            }
+            (a, None)
+        }
+        ("POST", "/api/indexer/pause") => (
+            vec![
+                "indexer-pause".into(),
+                "--file".into(),
+                sanitize_name(&json_str(&parsed_body, "file", "168_riyadus_saleheen_1-4.pdf")),
+            ],
+            None,
+        ),
         ("POST", "/api/system/open") => (
             vec!["open-path".into(), "--path".into(), json_str(&parsed_body, "path", "")],
             None,

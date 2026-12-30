@@ -40,6 +40,14 @@ export function ScriptStudioPage() {
   const [engine, setEngine] = useState<"auto" | "ollama" | "gemini">("auto");
   const activeHadith = hadiths.find((h) => h.id === selectedHadithId) ?? hadiths[0];
 
+  // Auto-load natural spoken_script_bn saved for this Hadith when switching selection
+  useEffect(() => {
+    if (activeHadith?.spoken_script_bn && activeHadith.spoken_script_bn.trim().length > 0) {
+      updateScriptDraft(activeHadith.spoken_script_bn, "Load saved natural script");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeHadith?.id]);
+
   useEffect(() => {
     if (autosaveStatus !== "saving") return;
     const timer = window.setTimeout(() => setAutosaveStatus("saved"), 500);
@@ -175,8 +183,8 @@ export function ScriptStudioPage() {
 
         <StudioCard className="space-y-3 flex flex-col">
           <SectionTitle
-            title="Bangla Voiceover Script"
-            subtitle="Edit freely before locking. Cmd/Ctrl+Z undo · Cmd/Ctrl+Shift+Z redo."
+            title="Easy Spoken Bangladeshi Script"
+            subtitle="Natural everyday words (no stiff book prose). Verbatim Arabic & badge stay locked."
             action={
               <button
                 type="button"
