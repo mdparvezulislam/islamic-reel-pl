@@ -8,6 +8,25 @@ pub enum HadithVerificationStatus {
     LOCKED,
 }
 
+impl HadithVerificationStatus {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::RAW => "RAW",
+            Self::VERIFIED => "VERIFIED",
+            Self::LOCKED => "LOCKED",
+        }
+    }
+
+    pub fn from_db(value: &str) -> Option<Self> {
+        match value {
+            "RAW" => Some(Self::RAW),
+            "VERIFIED" => Some(Self::VERIFIED),
+            "LOCKED" => Some(Self::LOCKED),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HadithRecord {
     pub id: String,
@@ -19,6 +38,7 @@ pub struct HadithRecord {
     pub hadith_number: String,
     pub narrator_bn: String,
     pub grade: String,
+    pub grade_source: String,
     pub arabic_text: String,
     pub bangla_translation: String,
     pub source_pdf_file: String,
@@ -37,16 +57,95 @@ pub struct HadithRecord {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HadithInsert {
+    pub id: String,
+    pub book_slug: String,
+    pub book_name_bn: String,
+    pub book_name_en: Option<String>,
+    pub edition: String,
+    pub chapter_bn: String,
+    pub hadith_number: String,
+    pub narrator_bn: String,
+    pub grade: String,
+    pub grade_source: String,
+    pub arabic_text: String,
+    pub bangla_translation: String,
+    pub source_pdf_file: String,
+    pub source_pdf_page: i64,
+    pub sha256_hash: Option<String>,
+    pub simhash_hex: Option<String>,
+    #[serde(default)]
+    pub hijri_tags: Vec<String>,
+    #[serde(default)]
+    pub topic_tags: Vec<String>,
+    pub status: Option<HadithVerificationStatus>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LexiconEntry {
+    pub id: i64,
+    pub source: String,
+    pub spoken_bn: String,
+    pub category: String,
+    pub pause_after_ms: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LexiconEntryInput {
+    pub source: String,
+    pub spoken_bn: String,
+    #[serde(default = "default_lexicon_category")]
+    pub category: String,
+    #[serde(default = "default_pause_after_ms")]
+    pub pause_after_ms: i64,
+}
+
+fn default_lexicon_category() -> String {
+    "custom".to_string()
+}
+
+fn default_pause_after_ms() -> i64 {
+    150
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ApprovalRecord {
+    pub approval_id: String,
+    pub job_id: String,
+    pub hadith_id: String,
+    pub channel: String,
+    pub decision: String,
+    pub approver_id: String,
+    pub hadith_snapshot_sha256: String,
+    pub script_snapshot_sha256: String,
+    pub qa_thumb_vault_path: String,
+    pub note: Option<String>,
+    pub decided_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct QaReportRecord {
+    pub report_id: String,
+    pub job_id: String,
+    pub passed: bool,
+    pub report_json: String,
+    pub created_at: String,
+}
+
+#[allow(dead_code)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LockedReferenceBadge {
     pub book_name_bn: String,
     pub hadith_number: String,
     pub grade: String,
+    pub grade_source: String,
     pub narrator_bn: Option<String>,
     pub source_pdf_file: String,
     pub source_pdf_page: i64,
     pub db_locked: bool,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SceneVfxParams {
     pub god_rays_intensity: f64,
@@ -55,6 +154,7 @@ pub struct SceneVfxParams {
     pub dof_enabled: bool,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TimelineScene {
     pub id: String,
@@ -69,6 +169,7 @@ pub struct TimelineScene {
     pub arabic_overlay: Option<String>,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WordTiming {
     pub word: String,
@@ -77,6 +178,7 @@ pub struct WordTiming {
     pub confidence: Option<f64>,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AudioTracksConfig {
     pub narration_path: String,
@@ -89,6 +191,7 @@ pub struct AudioTracksConfig {
     pub pre_lesson_silence_sec: f64,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LayoutProfile {
     pub width: i32,
@@ -98,6 +201,7 @@ pub struct LayoutProfile {
     pub safe_side_px: i32,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FilmTimeline {
     pub schema_version: String,
@@ -114,6 +218,7 @@ pub struct FilmTimeline {
     pub layout_profile: LayoutProfile,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PlatformPublishMeta {
     pub title_bn: String,
@@ -122,6 +227,7 @@ pub struct PlatformPublishMeta {
     pub scheduled_time_bd: Option<String>,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PublishBundleAssets {
     pub video_9x16: String,
@@ -129,16 +235,19 @@ pub struct PublishBundleAssets {
     pub thumbnail: String,
     pub quote_card: String,
     pub subtitles_bn: String,
-    pub qa_contact_sheet: Option<String>,
+    pub qa_thumb_vault_path: String,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PinnedComment {
     pub arabic_text: String,
     pub reference_line_bn: String,
+    pub grade_source: String,
     pub body_bn: String,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PublishBridgeMeta {
     pub mode: String,
@@ -149,14 +258,16 @@ pub struct PublishBridgeMeta {
     pub last_error: Option<String>,
 }
 
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PublishBundle {
     pub schema_version: String,
     pub job_id: String,
     pub hadith_id: String,
+    pub idempotency_key: String,
     pub outbox_dir: String,
+    pub approval_id: String,
     pub hijri_tag: Option<String>,
-    pub approval_status: String,
     pub assets: PublishBundleAssets,
     pub pinned_comment: PinnedComment,
     pub bridge: PublishBridgeMeta,

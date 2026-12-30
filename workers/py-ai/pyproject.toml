@@ -1,7 +1,7 @@
 [project]
 name = "islamic-reel-py-ai"
-version = "0.1.0"
-description = "On-demand local Python AI worker (PDF/OCR, Voice Adapters, Whisper-BN alignment). Spawned by Tauri Rust core and exited immediately (0 MB idle RAM)."
+version = "0.2.0"
+description = "On-demand local Python AI worker (PDF/OCR, Bijoy converter, Script Grounding, Voice Adapters/Mastering, Whisper-BN alignment). Spawned by Tauri Rust core and exited immediately (0 MB idle RAM)."
 requires-python = ">=3.11"
 dependencies = [
     "pymupdf>=1.25.0",
@@ -9,10 +9,11 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Installed only on-demand through the Isolated Model Manager UI (never bloated during Phase 1 setup)
+# Installed only on-demand through the Isolated Model Manager UI
 ocr = ["ocrmypdf>=16.7.0", "pytesseract>=0.3.13", "pillow>=11.0.0"]
 whisper-mlx = ["mlx-whisper>=0.4.0"]
-voice-cloud = ["google-genai>=1.0.0", "httpx>=0.28.0"]
+whisper-transformers = ["transformers>=4.47.0", "torch>=2.5.0"]
+voice-cloud = ["google-genai>=3.8.0", "httpx>=0.28.0"]
 voice-edge = ["edge-tts>=7.0.0"]
 voice-offline = ["torch>=2.5.0"]
 

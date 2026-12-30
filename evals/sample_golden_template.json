@@ -1,0 +1,39 @@
+{
+  "dataset_name": "20-hadith-golden-set-template",
+  "is_template": true,
+  "description": "TEMPLATE ONLY — contains NO real model measurements or fake API results. Populate with 20 verified Bangla-Arabic PDFs (8 text_unicode, 6 scanned, 6 mixed_bijoy), real OCR/TTS/Whisper outputs, RAM peaks, and two-run render frame SHA-256 digests before Go/No-Go sign-off.",
+  "expected_composition": {
+    "text_unicode": 8,
+    "scanned": 6,
+    "mixed_bijoy": 6,
+    "total": 20
+  },
+  "items": [
+    {
+      "id": "golden_01_unicode_template",
+      "source_mode": "text_unicode",
+      "hadith": {
+        "id": "template_bukhari_1",
+        "book_name_bn": "সহীহ বুখারী",
+        "hadith_number": "১",
+        "narrator_bn": "উমর ইবনুল খাত্তাব (রা.)",
+        "grade": "সহীহ",
+        "grade_source": "ইমাম বুখারী",
+        "arabic_text": "إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ",
+        "bangla_translation": "সকল আমল নিয়তের ওপর নির্ভরশীল।",
+        "source_pdf_file": "replace_with_real_pdf.pdf",
+        "source_pdf_page": 1
+      },
+      "ocr_reference": null,
+      "ocr_hypothesis": null,
+      "generated_script": null,
+      "tts_reference": null,
+      "whisper_transcript": null,
+      "reference_words": [],
+      "predicted_words": [],
+      "peak_ram_mb": null,
+      "render_hash_run_a": null,
+      "render_hash_run_b": null
+    }
+  ]
+}

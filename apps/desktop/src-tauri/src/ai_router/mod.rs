@@ -3,6 +3,7 @@ use serde::Serialize;
 /// Hybrid AI Router contract stub (Phase 2 wires HTTP clients).
 /// HARD RULE: Every local Ollama call MUST serialize `"keep_alive": "0s"`
 /// so ~2.5-3 GB Unified RAM is reclaimed immediately on Mac Mini M1 (8 GB).
+#[allow(dead_code)]
 #[derive(Debug, Clone, Serialize)]
 pub struct OllamaGeneratePayload {
     pub model: String,
@@ -11,6 +12,7 @@ pub struct OllamaGeneratePayload {
     pub keep_alive: &'static str,
 }
 
+#[allow(dead_code)]
 impl OllamaGeneratePayload {
     pub fn new(model: impl Into<String>, prompt: impl Into<String>) -> Self {
         Self {

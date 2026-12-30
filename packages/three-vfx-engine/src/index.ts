@@ -1,5 +1,7 @@
+import * as THREE from "three";
 import type { FilmTimeline } from "@islamic-reel-pl/shared-types";
 
+export { THREE };
 export type VisualDnaMood = FilmTimeline["visual_dna_mood"];
 export type CameraPreset = FilmTimeline["scenes"][number]["camera_preset"];
 
@@ -126,3 +128,31 @@ export const M1_8GB_RENDER_BUDGET = {
   maxDustParticles: 600,
   bloomLuminanceThreshold: 0.85,
 } as const;
+
+/**
+ * Generates deterministic golden dust mote coordinates bounded by the M1 8GB
+ * particle budget (max 600 particles).
+ */
+export function createDustParticlePositions(
+  count: number,
+  seed: number,
+  spread: { radius: number; height: number; centerY?: number } = { radius: 3.4, height: 3.8, centerY: 1.4 }
+): Float32Array {
+  const safeCount = Math.max(0, Math.min(M1_8GB_RENDER_BUDGET.maxDustParticles, Math.floor(count)));
+  const positions = new Float32Array(safeCount * 3);
+  const rng = createSeededRng(seed ^ 0x9e3779b9);
+  const centerY = spread.centerY ?? 1.4;
+
+  for (let i = 0; i < safeCount; i++) {
+    const angle = rng() * Math.PI * 2;
+    const radial = Math.sqrt(rng()) * spread.radius;
+    positions[i * 3] = Math.cos(angle) * radial;
+    positions[i * 3 + 1] = centerY + (rng() - 0.5) * spread.height;
+    positions[i * 3 + 2] = Math.sin(angle) * radial;
+  }
+
+  return positions;
+}
+
+export * from "./visualDna";
+export * from "./blenderLoader";

@@ -16,6 +16,12 @@ class VoiceSynthesisRequest:
         "Speak in a mature, calm, warm, trustworthy Bangladeshi male Islamic scholar (Alim) tone. "
         "Explain gently and sincerely with natural reflective pauses; never robotic."
     )
+    voice_id: str | None = None
+    model_id: str | None = None
+    language_code: str = "bn-BD"
+    voice_seed: int | None = None
+    consent_verified: bool = False
+    reference_audio: Path | None = None
 
 
 @dataclass(slots=True)
@@ -24,6 +30,8 @@ class VoiceSynthesisResult:
     output_wav: Path
     duration_sec: float
     status: str
+    model_id: str | None = None
+    voice_id: str | None = None
 
 
 class VoiceAdapter(Protocol):

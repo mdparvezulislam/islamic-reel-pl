@@ -18,6 +18,6 @@ export const SPIKE_0C_TEST_STRINGS = {
   height: 1920,
   durationSec: 5,
   targetMinFps: 8,
-} as const;
+};
 
 console.log(JSON.stringify({ spike: "0C_render_pipe_spec", ...SPIKE_0C_TEST_STRINGS }, null, 2));
