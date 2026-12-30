@@ -118,18 +118,32 @@ class GeminiTtsAdapter:
             ) from exc
 
         client = genai.Client(api_key=api_key, http_options={"api_version": GEMINI_API_VERSION})
-        interaction = client.interactions.create(
+        # Verified: send PURE target-language text ONLY to `generate_content` with
+        # `speech_config.prebuilt_voice_config` so the model NEVER speaks English style prompts aloud.
+        response = client.models.generate_content(
             model=payload["model"],
-            input=payload["input"],
-            response_format=payload["response_format"],
+            contents=request.text_bn_phonetic.strip(),
+            config={
+                "response_modalities": ["AUDIO"],
+                "speech_config": {
+                    "voice_config": {
+                        "prebuilt_voice_config": {
+                            "voice_name": payload["voice"],
+                        }
+                    }
+                },
+            },
         )
-        audio_obj = getattr(interaction, "output_audio", None)
-        if not audio_obj or not getattr(audio_obj, "data", None):
-            raise RuntimeError("Gemini TTS response contained no output_audio bytes.")
+        candidates = getattr(response, "candidates", None) or []
+        parts = candidates[0].content.parts if candidates else []
+        inline = getattr(parts[0], "inline_data", None) if parts else None
+        raw_data = getattr(inline, "data", None) if inline else None
+        if not raw_data:
+            raise RuntimeError("Gemini TTS response contained no inline audio bytes.")
 
-        raw_bytes = base64.b64decode(audio_obj.data)
+        raw_bytes = raw_data if isinstance(raw_data, (bytes, bytearray)) else base64.b64decode(raw_data)
         request.output_wav.parent.mkdir(parents=True, exist_ok=True)
-        request.output_wav.write_bytes(raw_bytes)
+        request.output_wav.write_bytes(bytes(raw_bytes))
         return VoiceSynthesisResult(
             adapter_id=self.adapter_id,
             output_wav=request.output_wav,

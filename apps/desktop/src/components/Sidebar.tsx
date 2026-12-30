@@ -1,13 +1,8 @@
 import React from "react";
 import {
   Activity,
-  BookOpen,
-  Boxes,
-  CalendarClock,
   Clapperboard,
-  Cpu,
   Database,
-  FileCheck2,
   LayoutDashboard,
   ListVideo,
   Mic,
@@ -25,15 +20,10 @@ export const NAV_ITEMS: Array<{
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   { id: "dashboard", icon: LayoutDashboard },
-  { id: "books", icon: BookOpen },
   { id: "vault", icon: Database },
-  { id: "planner", icon: CalendarClock },
-  { id: "script_review", icon: FileCheck2 },
   { id: "voice", icon: Mic },
-  { id: "scene_studio", icon: Boxes },
   { id: "timeline", icon: Clapperboard },
   { id: "queue", icon: ListVideo },
-  { id: "models", icon: Cpu },
   { id: "settings", icon: SettingsIcon },
 ];
 

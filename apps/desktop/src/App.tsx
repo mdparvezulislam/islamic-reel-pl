@@ -31,13 +31,20 @@ export function App() {
     activeRoute,
     theme,
     lastActionNotice,
+    renderProgress,
     setNotice,
     togglePlaying,
     undo,
     redo,
     forceSaveNotice,
     approveScript,
+    hydrateFromVault,
   } = useStudioStore();
+
+  // Auto-load real SQLite books, extracted Hadiths, lexicon, and rendered MP4s on mount
+  useEffect(() => {
+    void hydrateFromVault();
+  }, [hydrateFromVault]);
 
   // Keep DOM attribute synchronized with store theme
   useEffect(() => {
@@ -96,7 +103,29 @@ export function App() {
       <div className="flex-1 min-w-0 flex flex-col">
         <Header />
 
-        <main className="flex-1 w-full max-w-[1360px] mx-auto p-3 sm:p-4 lg:p-6 space-y-4">
+        <main className="flex-1 w-full max-w-[1440px] mx-auto p-3 sm:p-4 lg:p-6 space-y-4">
+          {renderProgress && (renderProgress.active || renderProgress.pct === 100) && (
+            <section
+              aria-live="polite"
+              className="p-3.5 rounded-card border border-studio-accent/40 bg-studio-accent-soft space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2 text-xs">
+                <span className="font-semibold text-studio-text">
+                  Studio Render · {renderProgress.stage}{" "}
+                  <span className="font-normal text-studio-muted">{renderProgress.detail}</span>
+                </span>
+                <span className="font-mono font-semibold tabular-nums text-studio-accent shrink-0">
+                  {renderProgress.pct}% · {renderProgress.elapsed_sec.toFixed(0)}s
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-studio-surface overflow-hidden border border-studio-border">
+                <div
+                  className="h-full rounded-full bg-studio-accent transition-all duration-300"
+                  style={{ width: `${renderProgress.pct}%` }}
+                />
+              </div>
+            </section>
+          )}
           {lastActionNotice && (
             <div
               role="status"
