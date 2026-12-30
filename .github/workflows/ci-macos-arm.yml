@@ -1,0 +1,34 @@
+name: CI (macOS ARM)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  typecheck-and-build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Verify schema codegen
+        run: pnpm codegen:types && git diff --exit-code packages/shared-types/src/generated apps/desktop/src-tauri/src/db/generated_manifest.rs
+      - name: Typecheck & build desktop UI
+        run: pnpm typecheck && pnpm build
+      - name: Python syntax & Spike 0B pause-shift check
+        run: |
+          python3 -m py_compile workers/py-ai/*.py workers/py-ai/voice_adapters/*.py spikes/*.py
+          python3 spikes/spike_0b_whisper_bn.py
+      - name: Rust check & unit tests
+        run: |
+          cd apps/desktop/src-tauri
+          cargo check
+          cargo test --lib

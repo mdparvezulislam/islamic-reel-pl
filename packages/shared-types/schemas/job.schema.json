@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://islamic-reel-pl.local/schemas/job.schema.json",
+  "title": "PipelineJob",
+  "description": "Content-addressed, resumable pipeline job state persisted in SQLite.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "job_id",
+    "hadith_id",
+    "stage",
+    "status",
+    "stage_hash",
+    "upstream_hashes",
+    "resumable_checkpoint",
+    "eta_seconds",
+    "peak_ram_mb",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "job_id": { "type": "string", "minLength": 1 },
+    "hadith_id": { "type": "string", "minLength": 1 },
+    "stage": {
+      "type": "string",
+      "enum": ["ocr", "dedupe", "script", "approval", "voice", "align", "render", "qa", "bundle", "publish"]
+    },
+    "status": {
+      "type": "string",
+      "enum": ["PENDING", "RUNNING", "SKIPPED_CACHE_HIT", "COMPLETED", "FAILED", "CANCELLED"]
+    },
+    "stage_hash": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "SHA-256(upstream_hashes + stage_config + schema_version + code_version)."
+    },
+    "upstream_hashes": {
+      "type": "object",
+      "additionalProperties": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
+    },
+    "artifact_path": { "type": ["string", "null"] },
+    "artifact_sha256": { "type": ["string", "null"] },
+    "resumable_checkpoint": { "type": "string" },
+    "eta_seconds": { "type": "integer", "minimum": 0 },
+    "peak_ram_mb": { "type": "number", "minimum": 0 },
+    "error_message_redacted": { "type": ["string", "null"] },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" }
+  }
+}

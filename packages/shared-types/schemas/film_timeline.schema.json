@@ -1,0 +1,106 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://islamic-reel-pl.local/schemas/film_timeline.schema.json",
+  "title": "FilmTimeline",
+  "description": "Deterministic 3D scene timeline with per-scene seed, Visual DNA mood, GLSL params, and DB-locked reference badge including grade_source.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "project_id",
+    "hadith_id",
+    "aspect_ratio",
+    "fps",
+    "total_duration_sec",
+    "visual_dna_mood",
+    "locked_reference_badge",
+    "scenes",
+    "word_timings_ref",
+    "audio_tracks",
+    "layout_profile"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "project_id": { "type": "string", "minLength": 1 },
+    "hadith_id": { "type": "string", "minLength": 1 },
+    "aspect_ratio": { "type": "string", "enum": ["9:16", "16:9"] },
+    "fps": { "type": "integer", "enum": [24, 30, 60] },
+    "total_duration_sec": { "type": "number", "exclusiveMinimum": 0 },
+    "visual_dna_mood": { "type": "string", "enum": ["fajr_blue_gold", "maghrib_amber", "night_emerald"] },
+    "locked_reference_badge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["book_name_bn", "hadith_number", "grade", "grade_source", "source_pdf_file", "source_pdf_page", "db_locked"],
+      "properties": {
+        "book_name_bn": { "type": "string", "minLength": 1 },
+        "hadith_number": { "type": "string", "minLength": 1 },
+        "grade": { "type": "string", "minLength": 1 },
+        "grade_source": { "type": "string", "minLength": 1 },
+        "narrator_bn": { "type": "string" },
+        "source_pdf_file": { "type": "string", "minLength": 1 },
+        "source_pdf_page": { "type": "integer", "minimum": 1 },
+        "db_locked": { "type": "boolean", "const": true }
+      }
+    },
+    "scenes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "seed", "scene_preset_id", "beat_role", "start_sec", "end_sec", "camera_preset", "vfx_params", "caption_bn"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "seed": { "type": "integer", "minimum": 0, "description": "Deterministic PRNG seed for particles, light drift, and procedural layout." },
+          "scene_preset_id": { "type": "string", "enum": ["rehal_book", "hourglass", "dawn_sky", "scale_of_deeds", "oasis", "mashrabiya_arch"] },
+          "beat_role": { "type": "string", "enum": ["hook", "hadith_quote", "example", "dramatic_pause", "core_lesson", "closing"] },
+          "start_sec": { "type": "number", "minimum": 0 },
+          "end_sec": { "type": "number", "exclusiveMinimum": 0 },
+          "camera_preset": { "type": "string", "enum": ["slow_push_in", "arch_reveal_glide", "orbital_hero_arc", "zenith_crane_down", "macro_drift_right", "static_breathing"] },
+          "transition": { "type": "string", "enum": ["crossfade", "light_bloom", "cut"] },
+          "vfx_params": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["god_rays_intensity", "dust_density", "bloom_intensity", "dof_enabled"],
+            "properties": {
+              "god_rays_intensity": { "type": "number", "minimum": 0, "maximum": 2 },
+              "dust_density": { "type": "number", "minimum": 0, "maximum": 1 },
+              "bloom_intensity": { "type": "number", "minimum": 0, "maximum": 1.5 },
+              "dof_enabled": { "type": "boolean" }
+            }
+          },
+          "caption_bn": { "type": "string" },
+          "arabic_overlay": { "type": ["string", "null"] }
+        }
+      }
+    },
+    "word_timings_ref": { "type": "string", "minLength": 1, "description": "Content-addressed hash or path to word_timings.json." },
+    "audio_tracks": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["narration_path", "target_lufs", "true_peak_dbtp", "pre_lesson_silence_sec", "ambience_gain_db"],
+      "properties": {
+        "narration_path": { "type": "string" },
+        "voice_profile_id": { "type": "string" },
+        "ambience_path": { "type": ["string", "null"] },
+        "ambience_gain_db": { "type": "number", "maximum": -18 },
+        "ambience_crossfade_sec": { "type": "number", "minimum": 0.5, "maximum": 5 },
+        "target_lufs": { "type": "number", "const": -14 },
+        "true_peak_dbtp": { "type": "number", "maximum": -1 },
+        "pre_lesson_silence_sec": { "type": "number", "minimum": 0.2, "maximum": 1.2 }
+      }
+    },
+    "layout_profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["width", "height", "safe_top_px", "safe_bottom_px", "safe_side_px"],
+      "properties": {
+        "width": { "type": "integer", "enum": [1080, 1920, 720, 1280] },
+        "height": { "type": "integer", "enum": [1920, 1080, 1280, 720] },
+        "safe_top_px": { "type": "integer", "minimum": 0 },
+        "safe_bottom_px": { "type": "integer", "minimum": 0 },
+        "safe_side_px": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

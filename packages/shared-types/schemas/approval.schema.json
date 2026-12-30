@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://islamic-reel-pl.local/schemas/approval.schema.json",
+  "title": "ApprovalRecord",
+  "description": "Immutable Human or Telegram approval record storing proof snapshot hash and permanent QA thumbnail path.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "approval_id",
+    "job_id",
+    "hadith_id",
+    "channel",
+    "decision",
+    "approver_id",
+    "hadith_snapshot_sha256",
+    "script_snapshot_sha256",
+    "qa_thumb_vault_path",
+    "decided_at"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "approval_id": { "type": "string", "minLength": 1 },
+    "job_id": { "type": "string", "minLength": 1 },
+    "hadith_id": { "type": "string", "minLength": 1 },
+    "channel": { "type": "string", "enum": ["desktop_split_view", "telegram_mobile"] },
+    "decision": { "type": "string", "enum": ["APPROVED", "REJECTED", "NEEDS_REVISION"] },
+    "approver_id": { "type": "string", "minLength": 1 },
+    "hadith_snapshot_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "script_snapshot_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "qa_thumb_vault_path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Permanent compact qa_thumb.webp saved inside Tier-3 vault/approvals/ as proof."
+    },
+    "note": { "type": ["string", "null"] },
+    "decided_at": { "type": "string" }
+  }
+}

@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://islamic-reel-pl.local/schemas/hadith_record.schema.json",
+  "title": "HadithRecord",
+  "description": "Strict verified Hadith record with source PDF traceability, grade attribution, and zero-hallucination locks.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "id",
+    "book_slug",
+    "book_name_bn",
+    "edition",
+    "chapter_bn",
+    "hadith_number",
+    "narrator_bn",
+    "grade",
+    "grade_source",
+    "arabic_text",
+    "bangla_translation",
+    "source_pdf_file",
+    "source_pdf_page",
+    "sha256_hash",
+    "verification_status",
+    "created_at",
+    "updated_at"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "id": { "type": "string", "minLength": 1 },
+    "book_slug": { "type": "string", "pattern": "^[a-z0-9-]+$" },
+    "book_name_bn": { "type": "string", "minLength": 1 },
+    "book_name_en": { "type": "string" },
+    "edition": { "type": "string", "minLength": 1 },
+    "chapter_bn": { "type": "string", "minLength": 1 },
+    "hadith_number": { "type": "string", "minLength": 1 },
+    "narrator_bn": { "type": "string", "minLength": 1 },
+    "grade": {
+      "type": "string",
+      "enum": ["সহীহ", "হাসান", "যঈফ", "মুত্তাফাকুন আলাইহি", "অনির্ধারিত"]
+    },
+    "grade_source": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Mandatory attribution for grading (e.g., ইমাম বুখারী, শাইখ আল-আলবানী, ইমাম মুসলিম). Never emit bare grade without source."
+    },
+    "arabic_text": { "type": "string", "minLength": 1 },
+    "bangla_translation": { "type": "string", "minLength": 1 },
+    "source_pdf_file": { "type": "string", "minLength": 1 },
+    "source_pdf_page": { "type": "integer", "minimum": 1 },
+    "sha256_hash": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "simhash_hex": { "type": "string", "pattern": "^[a-f0-9]{16}$" },
+    "hijri_tags": { "type": "array", "items": { "type": "string" }, "default": [] },
+    "topic_tags": { "type": "array", "items": { "type": "string" }, "default": [] },
+    "verification_status": { "type": "string", "enum": ["RAW", "VERIFIED", "LOCKED"] },
+    "duplicate_of_id": { "type": ["string", "null"], "default": null },
+    "similarity_score": { "type": ["number", "null"], "minimum": 0, "maximum": 1, "default": null },
+    "approved_by": { "type": ["string", "null"], "default": null },
+    "approved_at": { "type": ["string", "null"], "default": null },
+    "created_at": { "type": "string" },
+    "updated_at": { "type": "string" }
+  }
+}

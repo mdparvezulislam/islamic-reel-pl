@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://islamic-reel-pl.local/schemas/publish_bundle.schema.json",
+  "title": "PublishBundle",
+  "description": "Idempotent 1 Hadith -> 4 platform assets bundle written to outbox/<job_id>/publish_meta.json.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "job_id",
+    "hadith_id",
+    "idempotency_key",
+    "outbox_dir",
+    "approval_id",
+    "assets",
+    "pinned_comment",
+    "platforms",
+    "bridge",
+    "created_at"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "job_id": { "type": "string", "minLength": 1 },
+    "hadith_id": { "type": "string", "minLength": 1 },
+    "idempotency_key": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$",
+      "description": "SHA-256(hadith_id + angle_hash + platform_set + format_profile) preventing duplicate posts on retry."
+    },
+    "outbox_dir": { "type": "string", "minLength": 1 },
+    "approval_id": { "type": "string", "minLength": 1 },
+    "hijri_tag": { "type": ["string", "null"] },
+    "assets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["video_9x16", "video_16x9", "thumbnail", "quote_card", "subtitles_bn", "qa_thumb_vault_path"],
+      "properties": {
+        "video_9x16": { "type": "string", "minLength": 1 },
+        "video_16x9": { "type": "string", "minLength": 1 },
+        "thumbnail": { "type": "string", "minLength": 1 },
+        "quote_card": { "type": "string", "minLength": 1 },
+        "subtitles_bn": { "type": "string", "minLength": 1 },
+        "qa_thumb_vault_path": { "type": "string", "minLength": 1 }
+      }
+    },
+    "pinned_comment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["arabic_text", "reference_line_bn", "grade_source", "body_bn"],
+      "properties": {
+        "arabic_text": { "type": "string", "minLength": 1 },
+        "reference_line_bn": { "type": "string", "minLength": 1 },
+        "grade_source": { "type": "string", "minLength": 1 },
+        "body_bn": { "type": "string", "minLength": 1 }
+      }
+    },
+    "platforms": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["youtube_shorts", "youtube_long", "facebook"],
+      "properties": {
+        "youtube_shorts": { "$ref": "#/$defs/platformMeta" },
+        "youtube_long": { "$ref": "#/$defs/platformMeta" },
+        "facebook": { "$ref": "#/$defs/platformMeta" },
+        "tiktok": { "$ref": "#/$defs/platformMeta" }
+      }
+    },
+    "bridge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["mode", "dispatched"],
+      "properties": {
+        "mode": { "type": "string", "enum": ["webhook", "cli", "manual"] },
+        "webhook_url": { "type": ["string", "null"] },
+        "cli_command": { "type": ["string", "null"] },
+        "dispatched": { "type": "boolean" },
+        "dispatched_at": { "type": ["string", "null"] },
+        "last_error": { "type": ["string", "null"] }
+      }
+    },
+    "created_at": { "type": "string" }
+  },
+  "$defs": {
+    "platformMeta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title_bn", "description_bn", "hashtags"],
+      "properties": {
+        "title_bn": { "type": "string", "minLength": 1 },
+        "description_bn": { "type": "string", "minLength": 1 },
+        "hashtags": { "type": "array", "items": { "type": "string" } },
+        "scheduled_time_bd": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

@@ -1,0 +1,108 @@
+{
+  "version": "1.0.0",
+  "description": "Default Arabic-Bangla phonetic pronunciation map applied prior to TTS narration for authentic Bangladeshi Alim cadence.",
+  "entries": [
+    {
+      "source": "সা.",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "রা.",
+      "spoken_bn": "রাদিয়াল্লাহু আনহু",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "রাদিয়াল্লাহু আনহু",
+      "spoken_bn": "রাদিয়াল্লাহু আনহু",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "রাদিয়াল্লাহু আনহা",
+      "spoken_bn": "রাদিয়াল্লাহু আনহা",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "রহ.",
+      "spoken_bn": "রহিমাহুল্লাহ",
+      "category": "honorific",
+      "pause_after_ms": 160
+    },
+    {
+      "source": "আ.",
+      "spoken_bn": "আলাইহিস সালাম",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "তিরমিযী",
+      "spoken_bn": "তির-মি-যী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "বুখারী",
+      "spoken_bn": "বু-খা-রী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "সহীহ মুসলিম",
+      "spoken_bn": "ছহীহ মুসলিম",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "ইবনে মাজাহ",
+      "spoken_bn": "ইবনে মা-জাহ",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "আবু দাউদ",
+      "spoken_bn": "আবু দা-উদ",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "নাসাঈ",
+      "spoken_bn": "না-সা-ঈ",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "মুত্তাফাকুন আলাইহি",
+      "spoken_bn": "মুত্তাফাকুন আলাইহ",
+      "category": "grade",
+      "pause_after_ms": 200
+    },
+    {
+      "source": "সুবহানাল্লাহ",
+      "spoken_bn": "সুবহা-নাল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 200
+    },
+    {
+      "source": "আলহামদুলিল্লাহ",
+      "spoken_bn": "আলহামদু-লিল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 200
+    },
+    {
+      "source": "আল্লাহু আকবার",
+      "spoken_bn": "আল্লাহু আকবার",
+      "category": "dhikr",
+      "pause_after_ms": 220
+    }
+  ]
+}

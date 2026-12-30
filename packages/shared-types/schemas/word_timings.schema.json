@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://islamic-reel-pl.local/schemas/word_timings.schema.json",
+  "title": "WordTimings",
+  "description": "Whisper Large-v3-Turbo-BN word-level timestamps with explicit post-alignment dramatic pause offsets.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "audio_sha256",
+    "whisper_model_id",
+    "whisper_license",
+    "language",
+    "pause_shifts_applied",
+    "words",
+    "total_duration_ms"
+  ],
+  "properties": {
+    "schema_version": { "type": "string", "const": "1.0.0" },
+    "audio_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+    "whisper_model_id": { "type": "string", "const": "mozilla-ai/whisper-large-v3-turbo-bn" },
+    "whisper_license": { "type": "string", "const": "apache-2.0" },
+    "language": { "type": "string", "const": "bn" },
+    "pause_shifts_applied": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["insert_at_ms", "offset_ms", "reason"],
+        "properties": {
+          "insert_at_ms": { "type": "integer", "minimum": 0 },
+          "offset_ms": { "type": "integer", "minimum": 0 },
+          "reason": { "type": "string", "enum": ["pre_lesson_dramatic_pause", "paragraph_break"] }
+        }
+      }
+    },
+    "words": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["word", "start_ms", "end_ms", "confidence"],
+        "properties": {
+          "word": { "type": "string", "minLength": 1 },
+          "start_ms": { "type": "integer", "minimum": 0 },
+          "end_ms": { "type": "integer", "minimum": 0 },
+          "confidence": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
+    "total_duration_ms": { "type": "integer", "minimum": 0 }
+  }
+}

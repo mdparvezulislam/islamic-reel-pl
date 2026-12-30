@@ -1,0 +1,22 @@
+{
+  "name": "islamic-reel-pl",
+  "version": "0.1.0",
+  "private": true,
+  "description": "100% local-first macOS Desktop AI Islamic Educational 3D Video Production Studio (CLI: hms) for Mac Mini M1 (8GB RAM)",
+  "packageManager": "pnpm@11.17.0",
+  "scripts": {
+    "dev": "pnpm --filter @islamic-reel-pl/desktop dev",
+    "build": "pnpm --filter @islamic-reel-pl/desktop build",
+    "codegen:types": "node scripts/codegen-types.mjs",
+    "typecheck": "pnpm -r --if-present run typecheck",
+    "lint": "pnpm -r --if-present run lint",
+    "tauri:dev": "pnpm --filter @islamic-reel-pl/desktop tauri:dev",
+    "tauri:check": "cd apps/desktop/src-tauri && cargo check",
+    "doctor": "bash scripts/hms.sh doctor",
+    "bench": "bash scripts/hms.sh bench",
+    "setup:mac": "bash scripts/setup-mac-m1.sh"
+  },
+  "devDependencies": {
+    "typescript": "5.7.3"
+  }
+}
