@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face {
+    font-family: 'HindSiliguriLocal';
+    src: url('file:///Users/parvez/CODE/islamic-reel-pl/assets-core/fonts/HindSiliguri-Bold.ttf') format('truetype');
+    font-weight: 700;
+  }
+  @font-face {
+    font-family: 'HindSiliguriLocal';
+    src: url('file:///Users/parvez/CODE/islamic-reel-pl/assets-core/fonts/HindSiliguri-SemiBold.ttf') format('truetype');
+    font-weight: 600;
+  }
+  html, body {
+    margin: 0; padding: 0; width: 1080px; height: 1920px; overflow: hidden;
+    background: #0E1A2B;
+  }
+  canvas { position: absolute; inset: 0; width: 1080px; height: 1920px; }
+  .hud {
+    position: absolute; inset: 0; display: flex; flex-direction: column;
+    justify-content: space-between; padding: 140px 68px 260px; box-sizing: border-box;
+    pointer-events: none;
+  }
+  .badge {
+    align-self: flex-start; display: inline-flex; align-items: center; gap: 14px;
+    padding: 16px 28px; border-radius: 999px;
+    background: rgba(10, 14, 22, 0.80);
+    border: 2px solid rgba(212, 168, 87, 0.78);
+    color: #F6DFB0;
+    font-family: 'HindSiliguriLocal', 'Kohinoor Bangla', sans-serif;
+    font-size: 30px; font-weight: 600;
+  }
+  .badge .ok { color: #34A87F; }
+  .bottom { text-align: center; }
+  .arabic {
+    font-family: 'Geeza Pro', 'Damascus', serif;
+    font-size: 56px; line-height: 1.85; color: #F6DFB0;
+    margin: 0 0 28px; text-shadow: 0 4px 24px rgba(0,0,0,0.6);
+  }
+  .caption {
+    font-family: 'HindSiliguriLocal', 'Kohinoor Bangla', sans-serif;
+    font-size: 46px; font-weight: 700; line-height: 1.38; color: #FFFFFF;
+    margin: 0; text-shadow: 0 4px 22px rgba(0,0,0,0.75);
+  }
+  .subtag {
+    margin-top: 22px; font-family: 'HindSiliguriLocal', sans-serif;
+    font-size: 26px; font-weight: 600; color: rgba(246, 223, 176, 0.82);
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" width="1080" height="1920"></canvas>
+<div class="hud">
+  <aside class="badge">
+    <span>সহীহ বুখারী</span>
+    <span style="opacity:.4">|</span>
+    <span>হাদিস নং: ৬৪১২</span>
+    <span style="opacity:.4">|</span>
+    <span class="ok">সহীহ (ইমাম বুখারী)</span>
+  </aside>
+  <div class="bottom">
+    <p class="arabic" dir="rtl" lang="ar">إِنَّمَا الأَعْمَالُ بِالنِّيَّاتِ</p>
+    <p class="caption" id="cap">আবু হুরাইরা রাদিয়াল্লাহু আনহু থেকে বর্ণিত।</p>
+    <p class="subtag">হাদিস মোশন স্টুডিও · islamic-reel-pl · M1 VideoToolbox</p>
+  </div>
+</div>
+<script>
+  const c = document.getElementById('scene');
+  const ctx = c.getContext('2d');
+  const W = 1080, H = 1920;
+  function rng(s) {
+    let a = s >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const prng = rng(42);
+  const particles = Array.from({ length: 110 }, () => ({
+    x: prng() * W, y: prng() * H, r: 1.5 + prng() * 4.5,
+    s: 16 + prng() * 44, ph: prng() * Math.PI * 2, a: 0.25 + prng() * 0.65,
+  }));
+  const caps = [
+    [0, 3.0, "আবু হুরাইরা রাদিয়াল্লাহু আনহু থেকে বর্ণিত।"],
+    [3.0, 6.8, "রাসূলুল্লাহ ﷺ ইরশাদ করেছেন—নিয়তের ওপরই সকল আমল নির্ভরশীল।"],
+    [6.8, 12.0, "সহীহ বুখারী · হাদিস নং: ৬৪১২ · মান: সহীহ (ইমাম বুখারী)"],
+  ];
+  window.__setTime = (t) => {
+    // Fajr Blue-Gold atmospheric gradient
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, '#0B1626');
+    g.addColorStop(0.52, '#1E3552');
+    g.addColorStop(1, '#090F18');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, W, H);
+
+    // Volumetric warm dawn glow
+    const glow = ctx.createRadialGradient(W * 0.5, H * 0.42 + Math.sin(t * 0.4) * 18, 40, W * 0.5, H * 0.42, 680);
+    glow.addColorStop(0, 'rgba(232, 184, 109, 0.36)');
+    glow.addColorStop(0.45, 'rgba(212, 168, 87, 0.14)');
+    glow.addColorStop(1, 'rgba(212, 168, 87, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle volumetric God-rays
+    ctx.save();
+    for (let i = -2; i <= 2; i++) {
+      const ang = -0.18 + i * 0.085 + Math.sin(t * 0.25 + i) * 0.01;
+      ctx.save();
+      ctx.translate(W * 0.5, -120);
+      ctx.rotate(ang);
+      const rg = ctx.createLinearGradient(0, 0, 0, H * 0.85);
+      rg.addColorStop(0, 'rgba(246, 223, 176, 0.12)');
+      rg.addColorStop(1, 'rgba(246, 223, 176, 0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(-56, 0, 112, H * 0.85);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Symbolic pointed Islamic arch silhouette (strictly symbolic, zero figures)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(232, 184, 109, 0.52)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(W * 0.22, H * 0.62);
+    ctx.lineTo(W * 0.22, H * 0.40);
+    ctx.quadraticCurveTo(W * 0.22, H * 0.24, W * 0.5, H * 0.18);
+    ctx.quadraticCurveTo(W * 0.78, H * 0.24, W * 0.78, H * 0.40);
+    ctx.lineTo(W * 0.78, H * 0.62);
+    ctx.stroke();
+
+    // Inner glowing geometric star
+    ctx.translate(W * 0.5, H * 0.43);
+    ctx.rotate(t * 0.08);
+    ctx.strokeStyle = 'rgba(246, 223, 176, 0.28)';
+    ctx.lineWidth = 2.5;
+    for (let s = 0; s < 2; s++) {
+      ctx.save();
+      ctx.rotate(s * Math.PI / 4);
+      ctx.strokeRect(-110, -110, 220, 220);
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // Symbolic open book & Rehal base
+    ctx.save();
+    ctx.translate(W * 0.5, H * 0.56);
+    ctx.strokeStyle = 'rgba(212, 168, 87, 0.75)';
+    ctx.fillStyle = 'rgba(246, 223, 176, 0.14)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(-175, -55); ctx.lineTo(-140, -78); ctx.lineTo(0, -16);
+    ctx.lineTo(140, -78); ctx.lineTo(175, -55); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-115, 70); ctx.lineTo(115, -18);
+    ctx.moveTo(115, 70); ctx.lineTo(-115, -18);
+    ctx.stroke();
+    ctx.restore();
+
+    // Floating seeded golden dust motes
+    for (const p of particles) {
+      const yy = ((p.y - t * p.s) % H + H) % H;
+      const xx = p.x + Math.sin(t * 0.9 + p.ph) * 18;
+      const alpha = p.a * (0.65 + 0.35 * Math.sin(t * 1.4 + p.ph));
+      ctx.fillStyle = `rgba(246, 223, 176, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(xx, yy, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    const active = caps.find(([a, b]) => t >= a && t < b) || caps[caps.length - 1];
+    document.getElementById('cap').textContent = active[2];
+  };
+  window.__setTime(0);
+</script>
+</body>
+</html>
