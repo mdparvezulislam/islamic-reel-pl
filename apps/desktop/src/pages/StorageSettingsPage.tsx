@@ -1,8 +1,13 @@
+import { useState } from "react";
 import {
+  CheckCircle2,
+  Copy,
   DatabaseBackup,
+  FolderOpen,
   Globe,
   HardDrive,
   Moon,
+  Save,
   Sun,
   Trash2,
   Zap,
@@ -15,89 +20,140 @@ export function StorageSettingsPage() {
     metrics,
     theme,
     settings,
+    backups,
+    envStatus,
+    dataDirDisplay,
+    cacheDirDisplay,
     setTheme,
     setLocale,
-    updateSettings,
-    cleanCachePlaceholder,
-    freeAiRamPlaceholder,
+    updateSettingsLocal,
+    saveSettingsToDb,
+    cleanCacheNow,
+    freeAiRamNow,
     triggerSqliteBackup,
+    openVaultPath,
+    setNotice,
   } = useStudioStore();
+
+  const [plistText, setPlistText] = useState<string | null>(null);
+
+  const handleGeneratePlist = async () => {
+    const [hh, mm] = settings.launchdTime.split(":");
+    const res = await fetch(
+      `/api/system/plist?hour=${Number(hh) || 2}&minute=${Number(mm) || 0}&count=${settings.launchdDailyCount}`,
+      { cache: "no-store" }
+    );
+    if (res.ok) {
+      const json = await res.json();
+      setPlistText(json.plist);
+      setNotice("Generated macOS launchd plist preview.", "info");
+    }
+  };
+
+  const envRows = [
+    { key: "GEMINI_API_KEY", set: Boolean(envStatus?.gemini_configured), note: "Primary TTS & Vision OCR" },
+    { key: "ELEVENLABS_API_KEY", set: Boolean(envStatus?.elevenlabs_configured), note: "Optional Tier-2 eleven_v3" },
+    { key: "META_PAGE_ACCESS_TOKEN", set: Boolean(envStatus?.facebook_token_set), note: "Facebook Graph v27.0" },
+    { key: "META_PAGE_ID", set: Boolean(envStatus?.facebook_page_id_set), note: "Required before live FB posting" },
+    { key: "YOUTUBE_CLIENT_SECRETS_PATH", set: Boolean(envStatus?.youtube_secrets_ready), note: "YouTube Data API v3" },
+    { key: "YOUTUBE_REFRESH_TOKEN", set: Boolean(envStatus?.youtube_refresh_set), note: "1-time OAuth token" },
+    { key: "TELEGRAM_BOT_TOKEN", set: Boolean(envStatus?.telegram_set), note: "Optional 1-tap mobile approval" },
+  ];
 
   return (
     <div className="space-y-5">
-      {/* Storage Breakdown Tiers */}
+      {/* 3-Tier macOS Storage */}
       <StudioCard className="space-y-4">
         <SectionTitle
-          title="3-Tier Storage Breakdown (macOS Vault Convention)"
-          subtitle="Cache excluded from Time Machine (tmutil addexclusion). Vault & qa_thumb proofs never auto-deleted."
+          title="3-Tier Storage & Backup"
+          subtitle={`Vault: ${dataDirDisplay} · Cache: ${cacheDirDisplay}`}
+          action={
+            <Pill tone={metrics.time_machine_excluded ? "verified" : "warning"}>
+              Time Machine {metrics.time_machine_excluded ? "Excluded" : "Check tmutil"}
+            </Pill>
+          }
         />
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+
+        <div className="grid grid-cols-2 lg:grid-cols-5 divide-y lg:divide-y-0 lg:divide-x divide-studio-border border border-studio-border rounded-control overflow-hidden">
           {[
-            { label: "Tier 1 · Ephemeral", val: "0 MB", note: "Auto-deleted post-stage", tone: "verified" as const },
-            { label: "Tier 2 · Cache", val: formatBytes(metrics.cache_size_bytes), note: "Cap 2 GB / 7-day LRU", tone: "warning" as const },
-            { label: "Tier 3 · Vault", val: formatBytes(metrics.vault_size_bytes), note: "PDFs, DB, final MP4s", tone: "verified" as const },
-            { label: "Models & Assets", val: formatBytes(metrics.library_size_bytes), note: "GLBs, HDRIs, Ambience", tone: "accent" as const },
-            { label: "Approval Proofs", val: formatBytes(metrics.approval_proofs_bytes), note: "qa_thumb.webp vault", tone: "rose" as const },
+            { label: "Tier 1 · Ephemeral", val: "0 MB", note: "Cleared per stage" },
+            { label: "Tier 2 · Cache", val: formatBytes(metrics.cache_size_bytes), note: "2 GB / 7d LRU" },
+            { label: "Tier 3 · Vault", val: formatBytes(metrics.vault_size_bytes), note: "Protected" },
+            { label: "Models & Assets", val: formatBytes(metrics.library_size_bytes), note: "Whisper + local" },
+            { label: "QA Proofs", val: formatBytes(metrics.approval_proofs_bytes), note: "Permanent" },
           ].map((tile) => (
-            <div
-              key={tile.label}
-              className="p-3.5 rounded-card border border-studio-border bg-studio-elevated space-y-1"
-            >
-              <p className="text-[11px] font-medium text-studio-muted">{tile.label}</p>
-              <p className="text-lg font-semibold font-mono tabular-nums text-studio-text">
-                {tile.val}
-              </p>
-              <Pill tone={tile.tone} className="text-[10px]">
-                {tile.note}
-              </Pill>
+            <div key={tile.label} className="p-3.5 bg-studio-elevated space-y-0.5">
+              <p className="text-[11px] text-studio-muted truncate">{tile.label}</p>
+              <p className="text-lg font-semibold font-mono tabular-nums text-studio-text">{tile.val}</p>
+              <p className="text-[11px] text-studio-subtle truncate">{tile.note}</p>
             </div>
           ))}
         </div>
 
-        <div className="flex flex-wrap gap-2.5 pt-1">
+        <div className="flex flex-wrap gap-2">
           <button
             type="button"
-            onClick={cleanCachePlaceholder}
-            className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover"
+            onClick={() => void cleanCacheNow()}
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover"
           >
             <Trash2 className="w-3.5 h-3.5" />
-            <span>Clean Cache Now</span>
+            <span>Clean Tier-2 Cache</span>
           </button>
           <button
             type="button"
-            onClick={freeAiRamPlaceholder}
-            className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-control text-xs font-medium border border-studio-border-strong bg-studio-surface text-studio-text hover:border-studio-accent"
+            onClick={() => void freeAiRamNow()}
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-control text-xs font-medium border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated"
           >
             <Zap className="w-3.5 h-3.5 text-studio-accent" />
-            <span>Free AI RAM (keep_alive=0s)</span>
+            <span>Free AI RAM</span>
           </button>
           <button
             type="button"
-            onClick={triggerSqliteBackup}
-            className="inline-flex items-center gap-1.5 min-h-[42px] px-4 rounded-control text-xs font-medium border border-studio-border-strong bg-studio-surface text-studio-text hover:border-studio-verified"
+            onClick={() => void triggerSqliteBackup()}
+            className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 rounded-control text-xs font-medium border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated"
           >
             <DatabaseBackup className="w-3.5 h-3.5 text-studio-verified" />
-            <span>SQLite Online Backup & Verify</span>
+            <span>Backup &amp; Verify SQLite</span>
           </button>
         </div>
+
+        {backups.length > 0 && (
+          <div className="pt-2 border-t border-studio-border space-y-1.5">
+            <p className="text-xs font-medium text-studio-muted">Recent Backups</p>
+            <ul className="divide-y divide-studio-border text-xs">
+              {backups.slice(0, 4).map((b) => (
+                <li key={b.name} className="py-1.5 flex items-center justify-between gap-2">
+                  <span className="font-mono text-[11px] text-studio-text truncate">{b.name}</span>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="font-mono text-[11px] text-studio-subtle tabular-nums">{b.size_kb} KB</span>
+                    <button
+                      type="button"
+                      onClick={() => void openVaultPath(`vault/backups/${b.name}`)}
+                      className="p-1 rounded hover:bg-studio-elevated text-studio-muted"
+                      aria-label={`Reveal backup ${b.name}`}
+                    >
+                      <FolderOpen className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </StudioCard>
 
-      {/* Appearance & Language */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      {/* Appearance & Scheduler */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
         <StudioCard className="space-y-4">
-          <SectionTitle
-            title="Theme & UI Language"
-            subtitle="Sweet Light is default for peaceful reading. Hadith/Script stays native Bangla/Arabic."
-          />
-
+          <SectionTitle title="Appearance & Language" subtitle="Hadith, Arabic, and scripts always stay native Bangla/Arabic." />
           <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => setTheme("light")}
-              className={`flex items-center justify-center gap-2 min-h-[44px] rounded-control border text-xs font-semibold transition-colors ${
+              className={`flex items-center justify-center gap-2 min-h-[42px] rounded-control border text-xs font-semibold ${
                 theme === "light"
                   ? "bg-studio-accent-soft border-studio-accent text-studio-accent"
-                  : "bg-studio-elevated border-studio-border text-studio-muted hover:text-studio-text"
+                  : "bg-studio-elevated border-transparent text-studio-muted hover:text-studio-text"
               }`}
             >
               <Sun className="w-4 h-4" />
@@ -106,25 +162,22 @@ export function StorageSettingsPage() {
             <button
               type="button"
               onClick={() => setTheme("dark")}
-              className={`flex items-center justify-center gap-2 min-h-[44px] rounded-control border text-xs font-semibold transition-colors ${
+              className={`flex items-center justify-center gap-2 min-h-[42px] rounded-control border text-xs font-semibold ${
                 theme === "dark"
                   ? "bg-studio-accent-soft border-studio-accent text-studio-accent"
-                  : "bg-studio-elevated border-studio-border text-studio-muted hover:text-studio-text"
+                  : "bg-studio-elevated border-transparent text-studio-muted hover:text-studio-text"
               }`}
             >
               <Moon className="w-4 h-4" />
               <span>Studio Dark</span>
             </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2.5">
             <button
               type="button"
               onClick={() => setLocale("en")}
-              className={`flex items-center justify-center gap-2 min-h-[44px] rounded-control border text-xs font-semibold transition-colors ${
+              className={`flex items-center justify-center gap-2 min-h-[42px] rounded-control border text-xs font-semibold ${
                 settings.locale === "en"
                   ? "bg-studio-accent-soft border-studio-accent text-studio-accent"
-                  : "bg-studio-elevated border-studio-border text-studio-muted hover:text-studio-text"
+                  : "bg-studio-elevated border-transparent text-studio-muted hover:text-studio-text"
               }`}
             >
               <Globe className="w-4 h-4" />
@@ -133,10 +186,10 @@ export function StorageSettingsPage() {
             <button
               type="button"
               onClick={() => setLocale("bn")}
-              className={`flex items-center justify-center gap-2 min-h-[44px] rounded-control border text-xs font-semibold font-bangla transition-colors ${
+              className={`flex items-center justify-center gap-2 min-h-[42px] rounded-control border text-xs font-semibold font-bangla ${
                 settings.locale === "bn"
                   ? "bg-studio-accent-soft border-studio-accent text-studio-accent"
-                  : "bg-studio-elevated border-studio-border text-studio-muted hover:text-studio-text"
+                  : "bg-studio-elevated border-transparent text-studio-muted hover:text-studio-text"
               }`}
             >
               <Globe className="w-4 h-4" />
@@ -145,50 +198,43 @@ export function StorageSettingsPage() {
           </div>
         </StudioCard>
 
-        {/* macOS launchd Overnight Scheduler */}
         <StudioCard className="space-y-4">
           <SectionTitle
             title="macOS launchd Overnight Batch"
-            subtitle="Prepare renders quietly overnight on Mac Mini M1 within the 8GB budget."
+            subtitle="Generate a real LaunchAgent plist to run sequential renders within 8 GB RAM."
             action={
               <Pill tone={settings.launchdEnabled ? "verified" : "neutral"}>
-                {settings.launchdEnabled ? "ENABLED" : "OFF"}
+                {settings.launchdEnabled ? "Enabled" : "Off"}
               </Pill>
             }
           />
-          <div className="flex items-center justify-between gap-3 p-3 rounded-control border border-studio-border bg-studio-elevated">
+          <div className="flex items-center justify-between px-3 py-2 rounded-control bg-studio-elevated">
             <label htmlFor="launchd-toggle" className="text-xs font-medium text-studio-text">
-              Enable nightly launchd queue
+              Enable nightly queue preference
             </label>
             <input
               id="launchd-toggle"
               type="checkbox"
               checked={settings.launchdEnabled}
-              onChange={(e) => updateSettings({ launchdEnabled: e.target.checked })}
+              onChange={(e) => updateSettingsLocal({ launchdEnabled: e.target.checked })}
               className="w-4 h-4 accent-studio-accent"
             />
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label htmlFor="launchd-time" className="block text-xs text-studio-muted">
-                Start Time (Local)
-              </label>
+              <label htmlFor="launchd-time" className="block text-xs text-studio-muted">Start Time</label>
               <input
                 id="launchd-time"
                 type="time"
                 value={settings.launchdTime}
-                onChange={(e) => updateSettings({ launchdTime: e.target.value })}
-                className="w-full min-h-[40px] px-3 rounded-control text-sm font-mono bg-studio-bg border border-studio-border text-studio-text"
+                onChange={(e) => updateSettingsLocal({ launchdTime: e.target.value })}
+                className="w-full min-h-[38px] px-2.5 rounded-control text-xs font-mono bg-studio-bg border border-studio-border"
               />
             </div>
             <div className="space-y-1">
               <div className="flex justify-between text-xs">
-                <label htmlFor="launchd-count" className="text-studio-muted">
-                  Videos per Night
-                </label>
-                <span className="font-mono text-studio-text tabular-nums">
-                  {settings.launchdDailyCount}
-                </span>
+                <label htmlFor="launchd-count" className="text-studio-muted">Videos / Night</label>
+                <span className="font-mono text-studio-text">{settings.launchdDailyCount}</span>
               </div>
               <input
                 id="launchd-count"
@@ -197,74 +243,84 @@ export function StorageSettingsPage() {
                 max={6}
                 step={1}
                 value={settings.launchdDailyCount}
-                onChange={(e) =>
-                  updateSettings({ launchdDailyCount: Number(e.target.value) })
-                }
+                onChange={(e) => updateSettingsLocal({ launchdDailyCount: Number(e.target.value) })}
                 className="w-full mt-2"
               />
             </div>
           </div>
+          <button
+            type="button"
+            onClick={() => void handleGeneratePlist()}
+            className="min-h-[34px] px-3 rounded-control text-xs font-medium border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated"
+          >
+            Preview launchd .plist
+          </button>
         </StudioCard>
       </div>
 
-      {/* API Keys, External SSD, Publisher Bridge & Telegram */}
+      {plistText && (
+        <StudioCard className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-studio-text">
+              ~/Library/LaunchAgents/com.projuktilabs.islamic-reel-pl.daily.plist
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard.writeText(plistText);
+                setNotice("Copied launchd plist to clipboard.", "success");
+              }}
+              className="inline-flex items-center gap-1 text-xs font-medium text-studio-accent hover:underline"
+            >
+              <Copy className="w-3.5 h-3.5" />
+              <span>Copy</span>
+            </button>
+          </div>
+          <pre className="p-3 rounded-control bg-studio-bg border border-studio-border font-mono text-[11px] overflow-x-auto text-studio-text">
+            {plistText}
+          </pre>
+        </StudioCard>
+      )}
+
+      {/* Honest .env.local Secret Status (never fakes saving raw secrets in React/SQLite) */}
+      <StudioCard className="space-y-4">
+        <SectionTitle
+          title="Secrets Status (.env.local — Redacted)"
+          subtitle="API keys live strictly in .env.local in your repo root and are never sent to the browser or stored in SQLite."
+        />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 divide-y md:divide-y-0 border-t border-studio-border pt-2">
+          {envRows.map((row) => (
+            <div key={row.key} className="py-2.5 flex items-center justify-between gap-2 border-b border-studio-border text-xs">
+              <div className="min-w-0">
+                <p className="font-mono text-[11px] font-medium text-studio-text truncate">{row.key}</p>
+                <p className="text-[11px] text-studio-subtle truncate">{row.note}</p>
+              </div>
+              <Pill tone={row.set ? "verified" : "warning"}>
+                {row.set && <CheckCircle2 className="w-3 h-3" />}
+                <span>{row.set ? "Set" : "Empty"}</span>
+              </Pill>
+            </div>
+          ))}
+        </div>
+      </StudioCard>
+
+      {/* Persisted Non-Secret App Settings */}
       <StudioCard>
         <form
-          className="space-y-5"
+          className="space-y-4"
           onSubmit={(e) => {
             e.preventDefault();
-            updateSettings({});
+            void saveSettingsToDb();
           }}
         >
           <SectionTitle
-            title="Keys, External SSD Archive, Publisher & Telegram"
-            subtitle="Secrets stay strictly local and are automatically redacted from all Rust/Python logs."
+            title="Local Paths & Publisher Bridge"
+            subtitle="Saved explicitly to SQLite app_settings when you press Save Settings."
           />
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-1">
-              <label htmlFor="gemini-key" className="block text-xs font-medium text-studio-muted">
-                GEMINI_API_KEY (Primary Brain & gemini-3.8-flash-tts)
-              </label>
-              <input
-                id="gemini-key"
-                type="password"
-                value={settings.geminiApiKey}
-                onChange={(e) => updateSettings({ geminiApiKey: e.target.value })}
-                placeholder="AIza..."
-                className="w-full min-h-[40px] px-3 rounded-control text-sm font-mono bg-studio-bg border border-studio-border text-studio-text"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="eleven-key" className="block text-xs font-medium text-studio-muted">
-                ELEVENLABS_API_KEY (Use <span className="font-mono text-studio-text">eleven_v3</span> ONLY for Bangla)
-              </label>
-              <input
-                id="eleven-key"
-                type="password"
-                value={settings.elevenlabsApiKey}
-                onChange={(e) => updateSettings({ elevenlabsApiKey: e.target.value })}
-                placeholder="xi_... (never v2 / flash_v2_5)"
-                className="w-full min-h-[40px] px-3 rounded-control text-sm font-mono bg-studio-bg border border-studio-border text-studio-text"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="data-dir" className="block text-xs font-medium text-studio-muted">
-                ISLAMIC_REEL_DATA_DIR (Local Vault)
-              </label>
-              <input
-                id="data-dir"
-                type="text"
-                value={settings.dataDir}
-                onChange={(e) => updateSettings({ dataDir: e.target.value })}
-                className="w-full min-h-[40px] px-3 rounded-control text-sm font-mono bg-studio-bg border border-studio-border text-studio-text"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="ssd-path" className="block text-xs font-medium text-studio-muted flex items-center gap-1.5">
+              <label htmlFor="ssd-path" className="flex items-center gap-1.5 text-xs font-medium text-studio-muted">
                 <HardDrive className="w-3.5 h-3.5 text-studio-accent" />
                 External SSD Archive Path
               </label>
@@ -272,24 +328,22 @@ export function StorageSettingsPage() {
                 id="ssd-path"
                 type="text"
                 value={settings.externalSsdPath}
-                onChange={(e) => updateSettings({ externalSsdPath: e.target.value })}
-                className="w-full min-h-[40px] px-3 rounded-control text-sm font-mono bg-studio-bg border border-studio-border text-studio-text"
+                onChange={(e) => updateSettingsLocal({ externalSsdPath: e.target.value })}
+                className="w-full min-h-[38px] px-3 rounded-control text-xs font-mono bg-studio-bg border border-studio-border"
               />
             </div>
 
             <div className="space-y-1">
-              <label htmlFor="pub-mode" className="block text-xs font-medium text-studio-muted">
-                Publisher Bridge Mode
-              </label>
+              <label htmlFor="pub-mode" className="block text-xs font-medium text-studio-muted">Publisher Mode</label>
               <select
                 id="pub-mode"
                 value={settings.publisherMode}
                 onChange={(e) =>
-                  updateSettings({
+                  updateSettingsLocal({
                     publisherMode: e.target.value as "webhook" | "cli" | "manual",
                   })
                 }
-                className="w-full min-h-[40px] px-3 rounded-control text-sm bg-studio-bg border border-studio-border text-studio-text"
+                className="w-full min-h-[38px] px-3 rounded-control text-xs bg-studio-bg border border-studio-border"
               >
                 <option value="webhook">Local HTTP Webhook</option>
                 <option value="cli">CLI Command</option>
@@ -299,61 +353,44 @@ export function StorageSettingsPage() {
 
             <div className="space-y-1">
               <label htmlFor="pub-url" className="block text-xs font-medium text-studio-muted">
-                PUBLISHER_WEBHOOK_URL / CLI
+                Webhook URL / CLI Command
               </label>
               <input
                 id="pub-url"
                 type="text"
-                value={
-                  settings.publisherMode === "cli"
-                    ? settings.publisherCliCmd
-                    : settings.publisherWebhookUrl
-                }
+                value={settings.publisherMode === "cli" ? settings.publisherCliCmd : settings.publisherWebhookUrl}
                 onChange={(e) =>
-                  updateSettings(
+                  updateSettingsLocal(
                     settings.publisherMode === "cli"
                       ? { publisherCliCmd: e.target.value }
                       : { publisherWebhookUrl: e.target.value }
                   )
                 }
-                className="w-full min-h-[40px] px-3 rounded-control text-sm font-mono bg-studio-bg border border-studio-border text-studio-text"
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label htmlFor="tg-token" className="block text-xs font-medium text-studio-muted">
-                TELEGRAM_BOT_TOKEN (1-Tap Mobile Approval)
-              </label>
-              <input
-                id="tg-token"
-                type="password"
-                value={settings.telegramBotToken}
-                onChange={(e) => updateSettings({ telegramBotToken: e.target.value })}
-                placeholder="Optional"
-                className="w-full min-h-[40px] px-3 rounded-control text-sm font-mono bg-studio-bg border border-studio-border text-studio-text"
+                className="w-full min-h-[38px] px-3 rounded-control text-xs font-mono bg-studio-bg border border-studio-border"
               />
             </div>
 
             <div className="space-y-1">
               <label htmlFor="tg-chat" className="block text-xs font-medium text-studio-muted">
-                TELEGRAM_CHAT_ID
+                Telegram Chat ID (Non-secret)
               </label>
               <input
                 id="tg-chat"
                 type="text"
                 value={settings.telegramChatId}
-                onChange={(e) => updateSettings({ telegramChatId: e.target.value })}
+                onChange={(e) => updateSettingsLocal({ telegramChatId: e.target.value })}
                 placeholder="Optional"
-                className="w-full min-h-[40px] px-3 rounded-control text-sm font-mono bg-studio-bg border border-studio-border text-studio-text"
+                className="w-full min-h-[38px] px-3 rounded-control text-xs font-mono bg-studio-bg border border-studio-border"
               />
             </div>
           </div>
 
           <button
             type="submit"
-            className="min-h-[44px] px-5 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[40px] px-4 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover"
           >
-            Save Local Configuration
+            <Save className="w-3.5 h-3.5" />
+            <span>Save Settings to SQLite</span>
           </button>
         </form>
       </StudioCard>

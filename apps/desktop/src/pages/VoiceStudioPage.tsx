@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { Mic, Plus, Trash2 } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { Loader2, Mic, Plus, Save, Trash2, Wand2 } from "lucide-react";
 import type { LexiconEntry } from "@islamic-reel-pl/audio-dictionary";
 import { INITIAL_VOICE_PRESETS } from "../data/demoData";
 import { useStudioStore } from "../stores/studioStore";
@@ -10,26 +10,36 @@ export function VoiceStudioPage() {
     voiceProfile,
     lexicon,
     vaultExports,
+    hadiths,
+    isBusyAction,
     selectVoicePreset,
     updateVoiceProfile,
+    saveVoiceProfileLive,
     addLexiconEntry,
-    updateLexiconEntry,
+    updateLexiconEntryLocal,
+    commitLexiconEntry,
     deleteLexiconEntry,
+    runOneClickReel,
   } = useStudioStore();
-  const latestAudio =
-    vaultExports.find((e) => e.job_id === "hadith11_cinema")?.mp4_url
-      ? "/api/media/exports/hadith11_cinema/narration.wav"
-      : "/api/media/exports/hadith11_cinema/narration.wav";
 
+  const audioExports = vaultExports.filter((e) => Boolean(e.audio_url));
+  const [selectedJobId, setSelectedJobId] = useState(audioExports[0]?.job_id ?? "");
   const [newSource, setNewSource] = useState("");
   const [newSpoken, setNewSpoken] = useState("");
   const [newCategory, setNewCategory] = useState<LexiconEntry["category"]>("honorific");
   const [newPause, setNewPause] = useState(120);
 
-  const handleAddRule = (e: React.FormEvent) => {
+  useEffect(() => {
+    if (!selectedJobId && audioExports[0]) setSelectedJobId(audioExports[0].job_id);
+  }, [audioExports, selectedJobId]);
+
+  const activeExport = audioExports.find((e) => e.job_id === selectedJobId) ?? audioExports[0];
+  const targetHadith = hadiths.find((h) => h.id === activeExport?.hadith_id) ?? hadiths[0];
+
+  const handleAddRule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSource.trim() || !newSpoken.trim()) return;
-    addLexiconEntry({
+    await addLexiconEntry({
       source: newSource.trim(),
       spoken_bn: newSpoken.trim(),
       category: newCategory,
@@ -44,9 +54,18 @@ export function VoiceStudioPage() {
       {/* Voice Profile Presets */}
       <StudioCard className="space-y-4">
         <SectionTitle
-          title="Voice Profile Presets (Male Alim Verified)"
-          subtitle="Tier 1: gemini-3.8-flash-tts · Tier 2: ElevenLabs eleven_v3 ONLY · Tier 3: edge-tts (bn-BD-PradeepNeural)."
-          action={<Pill tone="verified">Target -14.0 LUFS / -1.0 dBTP</Pill>}
+          title="Male Alim Voice Profiles"
+          subtitle="Tier 1: gemini-3.8-flash-tts · Tier 2: ElevenLabs eleven_v3 only · Tier 3: edge-tts (bn-BD-PradeepNeural)."
+          action={
+            <button
+              type="button"
+              onClick={() => void saveVoiceProfileLive(voiceProfile)}
+              className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover"
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>Save Profile to SQLite</span>
+            </button>
+          }
         />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {INITIAL_VOICE_PRESETS.map((preset) => {
@@ -59,7 +78,7 @@ export function VoiceStudioPage() {
                 className={`p-4 rounded-card border text-left transition-colors space-y-1.5 ${
                   active
                     ? "bg-studio-accent-soft border-studio-accent"
-                    : "bg-studio-elevated border-studio-border hover:border-studio-border-strong"
+                    : "bg-studio-elevated border-transparent hover:border-studio-border-strong"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
@@ -70,46 +89,73 @@ export function VoiceStudioPage() {
                   {active && <Pill tone="accent">Active</Pill>}
                 </div>
                 <p className="text-[11px] font-mono text-studio-subtle">{preset.model_id}</p>
-                <p className="text-xs text-studio-muted line-clamp-2">
-                  {preset.style_prompt}
-                </p>
+                <p className="text-xs text-studio-muted line-clamp-2">{preset.style_prompt}</p>
               </button>
             );
           })}
         </div>
       </StudioCard>
 
-      {/* Waveform + Timing Sliders */}
-      <div className="grid grid-cols-1 xl:grid-cols-5 gap-4">
-        <StudioCard className="xl:col-span-3 space-y-4">
+      {/* Real Audio Player + Cadence Controls */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
+        <StudioCard className="xl:col-span-7 space-y-4 flex flex-col justify-between">
           <SectionTitle
-            title="Mastered Narration Preview (Real Audio)"
-            subtitle="Pure Bangla Gemini 3.8 Flash TTS (Charon) · 48 kHz Stereo · -14.7 dB mean / -1.0 dB peak · 0s English prompt."
-            action={<Pill tone="verified">48.48s · LIVE</Pill>}
+            title="Mastered Narration Preview"
+            subtitle="Target -14.0 LUFS · True peak ≤ -1.0 dBTP · 48 kHz stereo · Halal dawn breeze only."
+            action={
+              audioExports.length > 0 ? (
+                <select
+                  aria-label="Select export narration audio"
+                  value={activeExport?.job_id ?? ""}
+                  onChange={(e) => setSelectedJobId(e.target.value)}
+                  className="min-h-[32px] px-2 rounded-control text-xs font-mono bg-studio-bg border border-studio-border text-studio-text"
+                >
+                  {audioExports.map((ex) => (
+                    <option key={ex.job_id} value={ex.job_id}>
+                      {ex.job_id}
+                    </option>
+                  ))}
+                </select>
+              ) : undefined
+            }
           />
-          <div className="p-4 rounded-control border border-studio-verified/30 bg-studio-verified-soft space-y-3">
-            <audio
-              controls
-              preload="metadata"
-              src={latestAudio}
-              className="w-full h-11"
-            />
-            <p className="text-[11px] font-mono text-studio-muted">
-              HTTP 206 Range Streaming · Saved directly in vault/exports/hadith11_cinema/narration.wav
+
+          {activeExport?.audio_url ? (
+            <div className="p-4 rounded-control bg-studio-elevated space-y-3">
+              <audio controls preload="metadata" src={activeExport.audio_url} className="w-full h-11" />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-studio-subtle">
+                <span>
+                  {activeExport.duration_sec ? `${activeExport.duration_sec}s · ` : ""}HTTP 206 streaming
+                </span>
+                {targetHadith && (
+                  <button
+                    type="button"
+                    disabled={isBusyAction}
+                    onClick={() => void runOneClickReel(targetHadith.id, true)}
+                    className="inline-flex items-center gap-1 text-studio-accent font-sans font-semibold hover:underline disabled:opacity-50"
+                  >
+                    {isBusyAction ? <Loader2 className="w-3 h-3 animate-spin" /> : <Wand2 className="w-3 h-3" />}
+                    <span>Re-synthesize Voice</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-studio-muted py-4">
+              Render a Hadith first to stream its mastered `narration.wav` here.
             </p>
-          </div>
+          )}
         </StudioCard>
 
-        <StudioCard className="xl:col-span-2 space-y-4">
+        <StudioCard className="xl:col-span-5 space-y-4">
           <SectionTitle
-            title="Cadence & Pause Controls"
-            subtitle="Consistent seed & style prompt enforced across chunks."
+            title="Cadence & Pause Settings"
+            subtitle="Changes apply next render after saving profile."
           />
-
           <div className="space-y-4">
             <div className="space-y-1">
               <div className="flex justify-between text-xs">
-                <label htmlFor="slider-paragraph" className="text-studio-muted font-medium">
+                <label htmlFor="slider-paragraph" className="text-studio-muted">
                   Paragraph Pause
                 </label>
                 <span className="font-mono tabular-nums text-studio-text">
@@ -123,16 +169,14 @@ export function VoiceStudioPage() {
                 max={1400}
                 step={50}
                 value={voiceProfile.paragraph_pause_ms}
-                onChange={(e) =>
-                  updateVoiceProfile({ paragraph_pause_ms: Number(e.target.value) })
-                }
+                onChange={(e) => updateVoiceProfile({ paragraph_pause_ms: Number(e.target.value) })}
                 className="w-full"
               />
             </div>
 
             <div className="space-y-1">
               <div className="flex justify-between text-xs">
-                <label htmlFor="slider-chunk" className="text-studio-muted font-medium">
+                <label htmlFor="slider-chunk" className="text-studio-muted">
                   Chunk Gap
                 </label>
                 <span className="font-mono tabular-nums text-studio-text">
@@ -146,16 +190,14 @@ export function VoiceStudioPage() {
                 max={800}
                 step={20}
                 value={voiceProfile.chunk_pause_ms}
-                onChange={(e) =>
-                  updateVoiceProfile({ chunk_pause_ms: Number(e.target.value) })
-                }
+                onChange={(e) => updateVoiceProfile({ chunk_pause_ms: Number(e.target.value) })}
                 className="w-full"
               />
             </div>
 
             <div className="space-y-1">
               <div className="flex justify-between text-xs">
-                <label htmlFor="slider-silence" className="text-studio-muted font-medium">
+                <label htmlFor="slider-silence" className="text-studio-muted">
                   Dramatic Silence (Post-Alignment)
                 </label>
                 <span className="font-mono tabular-nums text-studio-rose font-semibold">
@@ -169,9 +211,7 @@ export function VoiceStudioPage() {
                 max={1000}
                 step={50}
                 value={voiceProfile.pre_lesson_silence_ms}
-                onChange={(e) =>
-                  updateVoiceProfile({ pre_lesson_silence_ms: Number(e.target.value) })
-                }
+                onChange={(e) => updateVoiceProfile({ pre_lesson_silence_ms: Number(e.target.value) })}
                 className="w-full"
               />
             </div>
@@ -179,21 +219,21 @@ export function VoiceStudioPage() {
         </StudioCard>
       </div>
 
-      {/* Editable Arabic-Bangla Pronunciation Lexicon */}
+      {/* Pronunciation Lexicon Table (commits on blur/Enter — zero per-keystroke Python spawn!) */}
       <StudioCard className="space-y-4">
         <SectionTitle
-          title={`Arabic–Bangla Pronunciation Lexicon (${lexicon.length} rules)`}
-          subtitle="Applied before TTS synthesis so honorifics & terms stay crisp without altering DB-locked subtitle text."
+          title={`Pronunciation Lexicon (${lexicon.length} rules)`}
+          subtitle="Applied to TTS input only — DB-locked Arabic/Bangla captions stay verbatim. Edit cells and blur to save."
         />
 
-        <form onSubmit={handleAddRule} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+        <form onSubmit={(e) => void handleAddRule(e)} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
           <input
             type="text"
-            aria-label="Source Arabic or abbreviation"
+            aria-label="Source term"
             placeholder="Source (e.g. ﷺ)"
             value={newSource}
             onChange={(e) => setNewSource(e.target.value)}
-            className="min-h-[40px] px-3 rounded-control text-sm bg-studio-bg border border-studio-border text-studio-text"
+            className="min-h-[38px] px-3 rounded-control text-sm bg-studio-bg border border-studio-border text-studio-text"
           />
           <input
             type="text"
@@ -201,14 +241,14 @@ export function VoiceStudioPage() {
             placeholder="Spoken Bangla…"
             value={newSpoken}
             onChange={(e) => setNewSpoken(e.target.value)}
-            className="min-h-[40px] px-3 rounded-control text-sm font-bangla bg-studio-bg border border-studio-border text-studio-text lg:col-span-2"
+            className="min-h-[38px] px-3 rounded-control text-sm font-bangla bg-studio-bg border border-studio-border text-studio-text lg:col-span-2"
           />
           <div className="flex gap-2">
             <select
               aria-label="Lexicon category"
               value={newCategory}
               onChange={(e) => setNewCategory(e.target.value as LexiconEntry["category"])}
-              className="flex-1 min-h-[40px] px-2 rounded-control text-xs bg-studio-bg border border-studio-border text-studio-text"
+              className="flex-1 min-h-[38px] px-2 rounded-control text-xs bg-studio-bg border border-studio-border text-studio-text"
             >
               <option value="honorific">honorific</option>
               <option value="book_name">book_name</option>
@@ -218,71 +258,69 @@ export function VoiceStudioPage() {
             </select>
             <input
               type="number"
-              aria-label="Pause after ms"
+              aria-label="Pause after milliseconds"
               min={0}
               max={1000}
               value={newPause}
               onChange={(e) => setNewPause(Number(e.target.value))}
-              className="w-20 min-h-[40px] px-2 rounded-control text-xs font-mono bg-studio-bg border border-studio-border text-studio-text"
+              className="w-20 min-h-[38px] px-2 rounded-control text-xs font-mono bg-studio-bg border border-studio-border text-studio-text"
             />
           </div>
           <button
             type="submit"
-            className="inline-flex items-center justify-center gap-1.5 min-h-[40px] px-3 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover"
+            className="inline-flex items-center justify-center gap-1.5 min-h-[38px] px-3 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover"
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add Rule</span>
           </button>
         </form>
 
-        <div className="overflow-x-auto rounded-control border border-studio-border">
-          <table className="w-full text-left text-xs min-w-[600px]">
-            <thead className="bg-studio-elevated border-b border-studio-border text-studio-muted">
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-xs min-w-[580px]">
+            <thead className="border-b border-studio-border text-studio-subtle">
               <tr>
-                <th className="px-3 py-2.5 font-medium">Source</th>
-                <th className="px-3 py-2.5 font-medium">Spoken Bangla</th>
-                <th className="px-3 py-2.5 font-medium">Category</th>
-                <th className="px-3 py-2.5 font-medium">Pause (ms)</th>
-                <th className="px-3 py-2.5 font-medium text-right">Action</th>
+                <th className="py-2 pr-3 font-medium">Source</th>
+                <th className="py-2 px-3 font-medium">Spoken Bangla</th>
+                <th className="py-2 px-3 font-medium">Category</th>
+                <th className="py-2 px-3 font-medium text-right">Pause</th>
+                <th className="py-2 pl-3 font-medium text-right">Action</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-studio-border bg-studio-surface">
+            <tbody className="divide-y divide-studio-border">
               {lexicon.map((entry, idx) => (
                 <tr key={`${entry.source}-${idx}`}>
-                  <td className="px-3 py-2 font-mono text-studio-text">
+                  <td className="py-1.5 pr-3 font-mono text-studio-text">
                     <input
                       type="text"
                       aria-label={`Source term row ${idx + 1}`}
                       value={entry.source}
-                      onChange={(e) =>
-                        updateLexiconEntry(idx, { ...entry, source: e.target.value })
-                      }
+                      onChange={(e) => updateLexiconEntryLocal(idx, { ...entry, source: e.target.value })}
+                      onBlur={() => void commitLexiconEntry(entry)}
                       className="w-full bg-transparent border border-transparent hover:border-studio-border focus:border-studio-accent rounded px-1.5 py-1"
                     />
                   </td>
-                  <td className="px-3 py-2 font-bangla text-studio-text">
+                  <td className="py-1.5 px-3 font-bangla text-studio-text">
                     <input
                       type="text"
                       aria-label={`Spoken Bangla row ${idx + 1}`}
                       value={entry.spoken_bn}
-                      onChange={(e) =>
-                        updateLexiconEntry(idx, { ...entry, spoken_bn: e.target.value })
-                      }
+                      onChange={(e) => updateLexiconEntryLocal(idx, { ...entry, spoken_bn: e.target.value })}
+                      onBlur={() => void commitLexiconEntry(entry)}
                       className="w-full bg-transparent border border-transparent hover:border-studio-border focus:border-studio-accent rounded px-1.5 py-1"
                     />
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="py-1.5 px-3">
                     <Pill tone="neutral">{entry.category}</Pill>
                   </td>
-                  <td className="px-3 py-2 font-mono tabular-nums text-studio-muted">
-                    {entry.pause_after_ms}
+                  <td className="py-1.5 px-3 font-mono tabular-nums text-right text-studio-muted">
+                    {entry.pause_after_ms} ms
                   </td>
-                  <td className="px-3 py-2 text-right">
+                  <td className="py-1.5 pl-3 text-right">
                     <button
                       type="button"
                       aria-label={`Delete lexicon rule ${entry.source}`}
-                      onClick={() => deleteLexiconEntry(idx)}
-                      className="inline-flex items-center justify-center p-1.5 rounded-control text-studio-muted hover:text-studio-danger hover:bg-studio-danger-soft transition-colors"
+                      onClick={() => void deleteLexiconEntry(idx)}
+                      className="inline-flex items-center justify-center p-1.5 rounded-control text-studio-muted hover:text-studio-danger hover:bg-studio-danger-soft"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>

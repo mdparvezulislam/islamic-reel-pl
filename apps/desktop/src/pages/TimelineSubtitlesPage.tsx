@@ -1,119 +1,260 @@
-import { Clapperboard, Lock, Film } from "lucide-react";
-import { useStudioStore } from "../stores/studioStore";
+import { useEffect, useRef, useState } from "react";
+import { Clapperboard, Download, Film, Loader2, Save } from "lucide-react";
+import { useStudioStore, type TimelineBeat } from "../stores/studioStore";
 import { ReferenceBadge } from "../components/ReferenceBadge";
-import { Pill, SectionTitle, StudioCard } from "../components/StudioUi";
+import { EmptyState, Pill, SectionTitle, StudioCard } from "../components/StudioUi";
 
-// Exact acoustic 6 beats synced 1:1 with mastered pure-Bangla narration.wav (48.48s, ZERO English prompt)
-const REAL_HADITH11_BEATS = [
-  { id: "b0", role: "hook", start: 0.0, end: 7.73, icon: "Animated Book", scene: "Mosque Arch & Rehal", text: "আপনি কি জানেন? কেবল একটি ভালো কাজের নিয়ত করলেই আপনার আমলনামায় সওয়াব লেখা হয়!", color: "#B07B27" },
-  { id: "b1", role: "narrator", start: 7.73, end: 15.15, icon: "Animated Book", scene: "Mosque Arch & Rehal", text: "রিয়াদুস সালেহীনের ১১ নম্বর হাদিসে হযরত আবদুল্লাহ ইবনে আব্বাস (রা.) বর্ণনা করেন—", color: "#228562" },
-  { id: "b2", role: "declaration", start: 15.15, end: 21.25, icon: "Animated Quill", scene: "Parchment Scroll & Lantern", text: "আল্লাহ তাআলা সৎ কাজ ও পাপ কাজের সীমা সুস্পষ্টভাবে লিখে রেখেছেন।", color: "#A55663" },
-  { id: "b3", role: "good_intent", start: 21.25, end: 30.10, icon: "Animated Scale (1×)", scene: "Antique Brass Scale", text: "যে ব্যক্তি কোনো নেক কাজের সংকল্প করে অথচ তা করতে পারে না, আল্লাহ তার জন্য একটি পূর্ণাঙ্গ নেকী লিখে দেন।", color: "#8F6520" },
-  { id: "b4", role: "good_done", start: 30.10, end: 38.70, icon: "Animated Scale (10×–700×+)", scene: "Antique Brass Scale", text: "আর যদি সে কাজটি সম্পন্ন করে, তবে তার জন্য ১০ গুণ থেকে ৭০০ গুণ, এমনকি তার চেয়েও বেশি সওয়াব লেখা হয়!", color: "#1E7858" },
-  { id: "b5", role: "closing", start: 38.70, end: 48.48, icon: "Animated Crescent", scene: "Golden Sunrise Oasis", text: "তাই আজ থেকেই প্রতিটি মুহূর্তে ভালো কাজের নিয়ত করুন। সূত্র: রিয়াদুস সালেহীন, হাদিস নম্বর ১১, বুখারী ও মুসলিম।", color: "#2A241E" },
-];
+const BEAT_COLORS = ["#A6711F", "#1B6F50", "#9F505E", "#7B561B", "#145940", "#3B3129"];
 
-const TOTAL_DUR = 48.48;
+interface TimelinePayload {
+  ok: boolean;
+  job_id: string;
+  book_name_bn: string;
+  hadith_number: string;
+  grade: string;
+  grade_source: string;
+  duration_sec: number;
+  audio_url: string | null;
+  mp4_url: string | null;
+  srt_text: string;
+  beats: TimelineBeat[];
+}
 
 export function TimelineSubtitlesPage() {
-  const { hadiths, selectedHadithId } = useStudioStore();
-  const activeHadith = hadiths.find((h) => h.id === "rs-১১") ?? hadiths.find((h) => h.id === selectedHadithId) ?? hadiths[0];
+  const { vaultExports, setNotice } = useStudioStore();
+  const [selectedJobId, setSelectedJobId] = useState(vaultExports[0]?.job_id ?? "hadith11_cinema");
+  const [data, setData] = useState<TimelinePayload | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [currentSec, setCurrentSec] = useState(0);
+  const audioRef = useRef<HTMLAudioElement>(null);
+
+  useEffect(() => {
+    if (vaultExports.length > 0 && !vaultExports.some((e) => e.job_id === selectedJobId)) {
+      setSelectedJobId(vaultExports[0].job_id);
+    }
+  }, [vaultExports, selectedJobId]);
+
+  const loadTimeline = async (jobId: string) => {
+    setLoading(true);
+    try {
+      const res = await fetch(`/api/timeline?jobId=${encodeURIComponent(jobId)}`, { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        setData(json.ok ? json : null);
+      } else {
+        setData(null);
+      }
+    } catch {
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (selectedJobId) void loadTimeline(selectedJobId);
+  }, [selectedJobId]);
+
+  const updateCaption = (id: string, caption_bn: string) => {
+    setData((prev) =>
+      prev
+        ? { ...prev, beats: prev.beats.map((b) => (b.id === id ? { ...b, caption_bn } : b)) }
+        : prev
+    );
+  };
+
+  const handleSave = async () => {
+    if (!data) return;
+    setSaving(true);
+    try {
+      const res = await fetch("/api/timeline/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jobId: data.job_id,
+          beats: data.beats.map((b) => ({ id: b.id, caption_bn: b.caption_bn })),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Save failed");
+      setNotice(`Saved ${json.beats_updated} subtitle beat(s) & regenerated subtitles_bn.srt.`, "success");
+    } catch (err) {
+      setNotice(`Subtitle save failed: ${err instanceof Error ? err.message : String(err)}`, "error");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const jumpTo = (sec: number) => {
+    if (!audioRef.current) return;
+    audioRef.current.currentTime = sec;
+    void audioRef.current.play().catch(() => {});
+  };
+
+  if (loading && !data) {
+    return (
+      <StudioCard className="py-12 flex items-center justify-center gap-2 text-xs text-studio-muted">
+        <Loader2 className="w-4 h-4 animate-spin text-studio-accent" />
+        <span>Loading real beat_timings.json…</span>
+      </StudioCard>
+    );
+  }
+
+  if (!data) {
+    return (
+      <StudioCard>
+        <EmptyState
+          icon={<Clapperboard className="w-5 h-5" />}
+          title="No timeline found"
+          description="Render a Hadith film first so its beat_timings.json and subtitles_bn.srt appear here."
+        />
+      </StudioCard>
+    );
+  }
+
+  const totalDur = Math.max(0.1, data.duration_sec || 1);
 
   return (
     <div className="space-y-5">
-      {/* Real 48.5s Visual Beat Timeline */}
+      {/* Header + Audio Sync Player */}
       <StudioCard className="space-y-4">
         <SectionTitle
-          title="Real Cinema Beat Timeline — Hadith #11"
-          subtitle="Synced 1:1 with the mastered pure-Bangla 48.5s 24fps live VFX film (hadith11_cinema/video_9x16.mp4)."
+          title={`Synced Beat Timeline — ${data.job_id}`}
+          subtitle="Loaded live from beat_timings.json. Click any colored beat block to jump narration playback."
           action={
-            <Pill tone="accent">
-              <Clapperboard className="w-3.5 h-3.5" />
-              <span>{TOTAL_DUR.toFixed(1)}s Total · 24 fps</span>
-            </Pill>
+            <div className="flex flex-wrap items-center gap-2">
+              {vaultExports.length > 0 && (
+                <select
+                  aria-label="Select rendered timeline job"
+                  value={selectedJobId}
+                  onChange={(e) => setSelectedJobId(e.target.value)}
+                  className="min-h-[34px] px-2 rounded-control text-xs font-mono bg-studio-bg border border-studio-border"
+                >
+                  {vaultExports.map((ex) => (
+                    <option key={ex.job_id} value={ex.job_id}>
+                      {ex.job_id}
+                    </option>
+                  ))}
+                </select>
+              )}
+              <a
+                href={`/api/media/exports/${encodeURIComponent(data.job_id)}/subtitles_bn.srt?download=1`}
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-medium border border-studio-border bg-studio-surface hover:bg-studio-elevated text-studio-text"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>SRT</span>
+              </a>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void handleSave()}
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover disabled:opacity-50"
+              >
+                {saving ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                <span>Save Captions</span>
+              </button>
+            </div>
           }
         />
 
-        <div className="flex w-full h-14 rounded-control overflow-hidden border border-studio-border bg-studio-elevated">
-          {REAL_HADITH11_BEATS.map((beat) => {
-            const wPct = ((beat.end - beat.start) / TOTAL_DUR) * 100;
+        {/* Real Audio Player synced with beats */}
+        {data.audio_url && (
+          <audio
+            ref={audioRef}
+            controls
+            preload="metadata"
+            src={data.audio_url}
+            onTimeUpdate={(e) => setCurrentSec(e.currentTarget.currentTime)}
+            className="w-full h-10"
+          />
+        )}
+
+        {/* Interactive Proportional Beat Strip */}
+        <div className="flex w-full h-14 rounded-control overflow-hidden bg-studio-elevated">
+          {data.beats.map((b, idx) => {
+            const wPct = ((b.end_sec - b.start_sec) / totalDur) * 100;
+            const active = currentSec >= b.start_sec && currentSec < b.end_sec;
             return (
-              <div
-                key={beat.id}
-                style={{ width: `${wPct}%`, backgroundColor: beat.color }}
-                className="px-2 py-1.5 flex flex-col justify-center text-white border-r border-white/25 last:border-r-0 min-w-0"
+              <button
+                key={b.id}
+                type="button"
+                onClick={() => jumpTo(b.start_sec)}
+                style={{ width: `${wPct}%`, backgroundColor: BEAT_COLORS[idx % BEAT_COLORS.length] }}
+                className={`px-2 py-1.5 flex flex-col justify-center text-left text-white border-r border-white/25 last:border-r-0 min-w-0 transition-opacity ${
+                  active ? "opacity-100 ring-2 ring-inset ring-white" : "opacity-85 hover:opacity-100"
+                }`}
               >
-                <span className="text-[10px] font-mono uppercase tracking-wide truncate opacity-95">
-                  {beat.role}
-                </span>
+                <span className="text-[10px] font-mono uppercase truncate">{b.id}</span>
                 <span className="text-[11px] font-mono tabular-nums font-semibold">
-                  {(beat.end - beat.start).toFixed(1)}s
+                  {(b.end_sec - b.start_sec).toFixed(1)}s
                 </span>
-              </div>
+              </button>
             );
           })}
         </div>
 
-        <div className="flex items-center justify-between text-[11px] font-mono text-studio-subtle tabular-nums">
-          <span>0.0s</span>
-          <span>15.2s</span>
-          <span>21.3s (1×)</span>
-          <span>30.1s (10×–700×+)</span>
-          <span>48.5s</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-studio-subtle tabular-nums">
+          <span>Playhead: {currentSec.toFixed(1)}s / {totalDur.toFixed(1)}s</span>
+          <span>{data.beats.length} synced beats</span>
         </div>
       </StudioCard>
 
-      {/* Locked On-Screen Reference Badge (SQLite real row) */}
-      {activeHadith && (
-        <StudioCard className="space-y-3">
-          <SectionTitle
-            title="Locked On-Screen Reference Badge"
-            subtitle="Injected directly from SQLite — always shows grade (grade_source)."
-            action={
-              <Pill tone="verified">
-                <Lock className="w-3 h-3" />
-                <span>{activeHadith.verification_status}</span>
-              </Pill>
-            }
-          />
-          <div className="p-5 rounded-card border border-studio-border bg-studio-elevated flex flex-col items-center gap-3">
-            <ReferenceBadge
-              bookNameBn={activeHadith.book_name_bn}
-              hadithNumber={activeHadith.hadith_number}
-              grade={activeHadith.grade}
-              gradeSource={activeHadith.grade_source}
-            />
-          </div>
-        </StudioCard>
-      )}
+      {/* Locked DB Badge */}
+      <StudioCard className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold text-studio-text">On-screen locked reference badge</p>
+          <p className="text-[11px] text-studio-muted">Always displays grade and grade_source verbatim from SQLite.</p>
+        </div>
+        <ReferenceBadge
+          bookNameBn={data.book_name_bn}
+          hadithNumber={data.hadith_number}
+          grade={data.grade}
+          gradeSource={data.grade_source}
+        />
+      </StudioCard>
 
-      {/* Real Beat List synced to Film */}
+      {/* Editable Caption Beats */}
       <StudioCard className="space-y-3">
         <SectionTitle
-          title="Synchronized Beat Cards & 3D SVG Icons"
-          subtitle="Every beat matches a photorealistic scene plate, custom 3D metallic gold SVG icon, and narration segment."
+          title="Editable Subtitle Cues"
+          subtitle="Click a timestamp to play that line. Saving updates beat_timings.json and subtitles_bn.srt."
         />
-        <div className="space-y-2.5">
-          {REAL_HADITH11_BEATS.map((beat) => (
-            <div
-              key={beat.id}
-              className="p-3.5 rounded-control border border-studio-border bg-studio-elevated flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-            >
-              <div className="space-y-1 min-w-0">
+        <div className="divide-y divide-studio-border">
+          {data.beats.map((b) => {
+            const active = currentSec >= b.start_sec && currentSec < b.end_sec;
+            return (
+              <div
+                key={b.id}
+                className={`py-3.5 first:pt-1 last:pb-1 space-y-2 rounded-control transition-colors ${
+                  active ? "bg-studio-accent-soft px-2.5 -mx-2.5" : ""
+                }`}
+              >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-[11px] font-semibold text-studio-accent tabular-nums">
-                    {beat.start.toFixed(1)}s → {beat.end.toFixed(1)}s
-                  </span>
-                  <Pill tone="accent">{beat.icon}</Pill>
+                  <button
+                    type="button"
+                    onClick={() => jumpTo(b.start_sec)}
+                    className="font-mono text-[11px] font-semibold text-studio-accent hover:underline tabular-nums"
+                  >
+                    {b.start_sec.toFixed(2)}s → {b.end_sec.toFixed(2)}s
+                  </button>
+                  <Pill tone="neutral">{b.icon}</Pill>
                   <Pill tone="neutral">
                     <Film className="w-3 h-3" />
-                    <span>{beat.scene}</span>
+                    <span>{b.scene}</span>
                   </Pill>
                 </div>
-                <p className="font-bangla text-sm text-studio-text">{beat.text}</p>
+                <input
+                  type="text"
+                  lang="bn"
+                  aria-label={`Caption for beat ${b.id}`}
+                  value={b.caption_bn}
+                  onChange={(e) => updateCaption(b.id, e.target.value)}
+                  className="w-full min-h-[40px] px-3 rounded-control text-sm font-bangla bg-studio-bg border border-studio-border text-studio-text"
+                />
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </StudioCard>
     </div>

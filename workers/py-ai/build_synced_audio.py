@@ -28,7 +28,7 @@ import tempfile
 import time
 from typing import Any
 
-REPO = pathlib.Path("/Users/parvez/CODE/islamic-reel-pl")
+REPO = pathlib.Path(__file__).resolve().parents[2]
 DATA_DIR = pathlib.Path.home() / "Library/Application Support/com.projuktilabs.islamic-reel-pl"
 CACHE_DIR = pathlib.Path.home() / "Library/Caches/com.projuktilabs.islamic-reel-pl"
 PROGRESS_FILE = CACHE_DIR / "job_progress.json"
@@ -418,7 +418,8 @@ def build_audio_for_hadith(
                 f"afade=t=in:st=0:d=1.5,afade=t=out:st={amb_fade_out:.2f}:d=1.8,"
                 "pan=stereo|c0=c0|c1=c0[amb];"
                 "[vox][amb]amix=inputs=2:duration=first:normalize=0,"
-                "loudnorm=I=-14.0:TP=-1.0:LRA=9[aout]"
+                "loudnorm=I=-14.0:TP=-1.5:LRA=9,"
+                "alimiter=limit=0.87:attack=5:release=60[aout]"
             ),
             "-map", "[aout]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(out_wav),
         ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

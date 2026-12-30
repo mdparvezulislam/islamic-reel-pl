@@ -1,136 +1,197 @@
+import { useEffect, useState } from "react";
 import {
   AlertTriangle,
   ArrowRight,
-  CalendarClock,
   CheckCircle2,
-  Plus,
-  Repeat,
+  Loader2,
+  RefreshCw,
 } from "lucide-react";
-import { VISUAL_DNA_MOODS } from "@islamic-reel-pl/three-vfx-engine";
+import { VISUAL_DNA_MOODS, type VisualDnaMood } from "@islamic-reel-pl/three-vfx-engine";
 import { useStudioStore } from "../stores/studioStore";
-import { DemoBanner, Pill, SectionTitle, StudioCard } from "../components/StudioUi";
 import { ReferenceBadge } from "../components/ReferenceBadge";
-import { UI_COPY } from "../i18n/translations";
+import { EmptyState, Pill, SectionTitle, StudioCard } from "../components/StudioUi";
+
+interface DedupePair {
+  a_id: string;
+  a_num: string;
+  b_id: string;
+  b_num: string;
+  sha256_match: boolean;
+  cosine: number | null;
+  embedding_model: string | null;
+  warning: boolean;
+}
+
+interface DedupeReport {
+  ok: boolean;
+  hadith_count: number;
+  embedded_count: number;
+  embedding_model: string;
+  embedding_dim: number;
+  pairs: DedupePair[];
+}
+
+const MOOD_CYCLE: VisualDnaMood[] = ["fajr_blue_gold", "maghrib_amber", "night_emerald"];
 
 export function DailyPlannerPage() {
-  const { plannerQueue, settings, addDailyPlanItem, promotePlannerItem } =
-    useStudioStore();
-  const copy = UI_COPY[settings.locale];
+  const { hadiths, setSelectedHadithId, setVisualMood, setActiveRoute } = useStudioStore();
+  const [report, setReport] = useState<DedupeReport | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const runScan = async () => {
+    setLoading(true);
+    try {
+      const res = await fetch("/api/dedupe/scan", { cache: "no-store" });
+      if (res.ok) setReport(await res.json());
+    } catch {
+      // ignore offline mode
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void runScan();
+  }, [hadiths.length]);
 
   return (
     <div className="space-y-5">
-      <DemoBanner text={copy.demoBanner} />
-
+      {/* Real SQLite Rotation Queue */}
       <StudioCard className="space-y-4">
         <SectionTitle
-          title="Hijri, Jummah & Ramadan Topic Queue"
-          subtitle="Automated deduplication via SHA-256 exact match, SimHash distance, and bge-m3 (1024-dim) sqlite-vec cosine similarity."
+          title="Vault Content Queue & Mood Rotation"
+          subtitle="Real SQLite Hadiths rotated across Fajr, Maghrib, and Night Emerald palettes so consecutive Reels stay visually distinct."
+        />
+
+        {hadiths.length === 0 ? (
+          <EmptyState
+            icon={<CheckCircle2 className="w-5 h-5" />}
+            title="No Hadiths queued yet"
+            description="Extract Hadiths in Book Library or Hadith Vault to populate your rotation queue."
+          />
+        ) : (
+          <div className="divide-y divide-studio-border">
+            {hadiths.map((h, i) => {
+              const moodId = MOOD_CYCLE[i % MOOD_CYCLE.length];
+              const mood = VISUAL_DNA_MOODS[moodId];
+              return (
+                <article
+                  key={h.id}
+                  className="py-4 first:pt-1 last:pb-1 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
+                >
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <ReferenceBadge
+                        bookNameBn={h.book_name_bn}
+                        hadithNumber={h.hadith_number}
+                        grade={h.grade}
+                        gradeSource={h.grade_source}
+                      />
+                      <Pill tone={h.verification_status === "LOCKED" ? "verified" : "warning"}>
+                        {h.verification_status}
+                      </Pill>
+                    </div>
+                    <p className="text-xs font-bangla text-studio-muted line-clamp-2">
+                      {h.bangla_translation}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <span className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-control bg-studio-elevated text-[11px] font-mono text-studio-muted">
+                      <span className="flex gap-1" aria-hidden="true">
+                        <span className="w-3 h-3 rounded-full" style={{ backgroundColor: mood.skyZenith }} />
+                        <span className="w-3 h-3 rounded-full" style={{ backgroundColor: mood.keyLight }} />
+                      </span>
+                      <span>{moodId}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedHadithId(h.id);
+                        setVisualMood(moodId);
+                        setActiveRoute("script_review");
+                      }}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-control text-xs font-semibold border border-studio-border-strong bg-studio-surface hover:border-studio-accent text-studio-text"
+                    >
+                      <span>Open Script</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </StudioCard>
+
+      {/* Real Semantic Dedupe Matrix from SQLite hadith_embeddings */}
+      <StudioCard className="space-y-4">
+        <SectionTitle
+          title="Semantic Deduplication Scan (bge-m3 + SHA-256)"
+          subtitle={
+            report
+              ? `${report.embedded_count}/${report.hadith_count} Hadiths embedded with ${report.embedding_model} (${report.embedding_dim}-dim vectors in SQLite).`
+              : "Compares exact SHA-256 hashes and embedding cosine similarity."
+          }
           action={
             <button
               type="button"
-              onClick={addDailyPlanItem}
-              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover transition-colors"
+              disabled={loading}
+              onClick={() => void runScan()}
+              className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-medium border border-studio-border bg-studio-surface hover:bg-studio-elevated text-studio-text"
             >
-              <Plus className="w-4 h-4" />
-              <span>Add Slot</span>
+              {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
+              <span>Re-scan</span>
             </button>
           }
         />
 
-        <div className="space-y-3">
-          {plannerQueue.map((item) => {
-            const mood = VISUAL_DNA_MOODS[item.suggested_mood];
-            const hasWarning = Boolean(item.similarity_check.warning);
-            return (
-              <article
-                key={item.id}
-                className="p-4 rounded-card border border-studio-border bg-studio-elevated space-y-3"
-              >
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-                  <div className="space-y-1.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Pill tone="accent">
-                        <CalendarClock className="w-3 h-3" />
-                        <span>{item.hijri_slot}</span>
-                      </Pill>
-                      <Pill tone={item.occasion_tag === "Ramadan" ? "rose" : "neutral"}>
-                        {item.occasion_tag}
-                      </Pill>
-                      <span className="font-mono text-[11px] text-studio-subtle">
-                        {item.scheduled_date}
-                      </span>
-                    </div>
-                    <h3 className="text-sm font-bangla font-semibold text-studio-text">
-                      {item.topic_bn}
-                    </h3>
-                    <ReferenceBadge
-                      bookNameBn={item.book_name_bn}
-                      hadithNumber={item.hadith_number}
-                      grade={item.grade}
-                      gradeSource={item.grade_source}
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-control border border-studio-border bg-studio-surface text-xs">
-                      <Repeat className="w-3.5 h-3.5 text-studio-accent" />
-                      <span className="font-mono text-[11px] text-studio-muted">
-                        {mood.id}
-                      </span>
-                      <span className="flex items-center gap-1" aria-hidden="true">
-                        <span
-                          className="w-3.5 h-3.5 rounded-full border border-studio-border"
-                          style={{ backgroundColor: mood.skyZenith }}
-                        />
-                        <span
-                          className="w-3.5 h-3.5 rounded-full border border-studio-border"
-                          style={{ backgroundColor: mood.keyLight }}
-                        />
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => promotePlannerItem(item.id)}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-control text-xs font-semibold bg-studio-surface border border-studio-border-strong text-studio-text hover:border-studio-accent hover:text-studio-accent transition-colors"
-                    >
-                      <span>Script It</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Dedupe Telemetry Row */}
-                <div
-                  className={`flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-3 py-2 rounded-control border text-xs ${
-                    hasWarning
-                      ? "bg-studio-warning-soft border-studio-border-strong text-studio-warning"
-                      : "bg-studio-verified-soft border-transparent text-studio-verified"
-                  }`}
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    {hasWarning ? (
-                      <AlertTriangle className="w-4 h-4 shrink-0" />
-                    ) : (
-                      <CheckCircle2 className="w-4 h-4 shrink-0" />
-                    )}
-                    <span className="leading-snug">
-                      {item.similarity_check.warning ??
-                        "Clean semantic check — safe to produce."}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-3 font-mono text-[11px] shrink-0">
-                    <span>
-                      SHA-256: {item.similarity_check.sha256_match ? "HIT" : "MISS"}
-                    </span>
-                    <span>SimHash Δ: {item.similarity_check.simhash_distance}</span>
-                    <span>bge-m3: {item.similarity_check.bge_m3_cosine.toFixed(2)}</span>
-                  </div>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+        {!report || report.pairs.length === 0 ? (
+          <p className="text-xs text-studio-muted">
+            Add at least 2 Hadiths to compute pairwise cosine similarity.
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs min-w-[520px]">
+              <thead className="border-b border-studio-border text-studio-subtle">
+                <tr>
+                  <th className="py-2 pr-3 font-medium">Pair</th>
+                  <th className="py-2 px-3 font-medium">Exact SHA-256</th>
+                  <th className="py-2 px-3 font-medium">bge-m3 Cosine</th>
+                  <th className="py-2 pl-3 font-medium text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-studio-border">
+                {report.pairs.map((p) => (
+                  <tr key={`${p.a_id}-${p.b_id}`}>
+                    <td className="py-2.5 pr-3 font-mono text-studio-text">
+                      #{p.a_num} ↔ #{p.b_num}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono text-studio-muted">
+                      {p.sha256_match ? "MATCH" : "Unique"}
+                    </td>
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-studio-text">
+                      {p.cosine !== null ? p.cosine.toFixed(4) : "—"}
+                    </td>
+                    <td className="py-2.5 pl-3 text-right">
+                      {p.warning ? (
+                        <Pill tone="warning">
+                          <AlertTriangle className="w-3 h-3" />
+                          <span>Review overlap</span>
+                        </Pill>
+                      ) : (
+                        <Pill tone="verified">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>Distinct</span>
+                        </Pill>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </StudioCard>
     </div>
   );

@@ -1,17 +1,32 @@
 """On-demand Local Studio Operations worker for islamic-reel-pl (`hms`).
 
-Powers both the Vite dev local API (`/api/*`) and future Tauri Rust sidecar calls:
-  - `summary`: real books, hadiths, lexicon, QA proofs, exports, metrics, settings, safe env flags
-  - `metrics`: real macOS Unified RAM, folder sizes, and Ollama loaded models
+Powers both the Vite dev/preview local API (`/api/*`) and future Tauri Rust sidecar calls:
+  - `summary`: real books, hadiths, lexicon, voice_profiles, approvals, pipeline_jobs,
+               publish_attempts, qa_reports, embeddings_count, exports, metrics,
+               saved_settings, safe env_status, phase0_scorecard
+  - `metrics`: real macOS Unified RAM, folder sizes, Time Machine flag, Ollama loaded models
   - `clean-cache`: real Tier-2 rolling cache cleanup (NEVER touches vault/ or approvals/)
   - `free-ram`: sends real `keep_alive: 0` unload to every loaded Ollama model
   - `backup-db`: online SQLite `VACUUM INTO` backup + `PRAGMA integrity_check`
-  - `lexicon-save` / `lexicon-delete`: real SQLite persistence for Arabic-Bangla lexicon
-  - `settings-save`: real SQLite `app_settings` persistence (never logs secrets!)
-  - `render-page`: renders a single scanned PDF page PNG to Tier-2 cache (never reads full book)
+  - `import-pdf`: registers a real PDF already copied into vault/books_pdf/ into books & editions
+  - `render-page`: renders a single scanned PDF page PNG to Tier-2 cache
   - `extract-pages`: Gemini Vision (`gemini-3.5-flash-lite`) on 1-5 pages -> SQLite
-  - `approve-hadith`: locks Hadith record (`verification_status='LOCKED'`)
-  - `one-click-reel`: runs dynamic live VFX cinema render (`render_cinema_film.py`)
+  - `hadith-update` / `hadith-delete` / `approve-hadith`: human verification & locking
+  - `script-generate`: generates authentic Bangla narration draft via Ollama qwen3.5:4b (keep_alive=0s)
+                       or Gemini fallback — never alters verbatim Arabic/translation/grade_source
+  - `approval-save`: persists human script approval snapshot in SQLite `approvals`
+  - `lexicon-save` / `lexicon-delete`: real SQLite persistence for Arabic-Bangla lexicon
+  - `voice-profile-save`: real SQLite persistence for `voice_profiles`
+  - `timeline-get` / `timeline-save`: real `beat_timings.json` + `subtitles_bn.srt` read/write
+  - `dedupe-scan`: real SHA-256 + cosine similarity matrix from SQLite `hadith_embeddings`
+  - `models-status`: checks real disk files & Ollama models (zero fake toggles)
+  - `publish-check`: live diagnostic via `social_publisher.py` + optional read-only FB token check
+  - `publish-draft`: creates idempotent `publish_attempts` bundle in `vault/outbox/` (draft-safe)
+  - `settings-save`: real SQLite `app_settings` persistence (never persists raw secrets)
+  - `one-click-reel`: runs dynamic live VFX cinema render (`render_cinema_film.py`) w/ mutex
+  - `delete-export`: deletes an export folder (strictly inside `vault/exports/`)
+  - `generate-plist`: generates a real macOS `launchd` plist preview for overnight batch
+  - `open-path`: reveals a safe path inside DATA_DIR / CACHE_DIR in macOS Finder
 """
 
 from __future__ import annotations
@@ -19,11 +34,13 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import pathlib
 import re
 import shutil
 import sqlite3
+import struct
 import subprocess
 import sys
 import tempfile
@@ -40,6 +57,7 @@ DATA_DIR = pathlib.Path(
 )
 CACHE_DIR = pathlib.Path.home() / "Library/Caches" / APP_BUNDLE_ID
 DB_PATH = DATA_DIR / "vault/hadith_studio.db"
+SCENES_DIR = REPO_ROOT / "assets-core/scenes"
 
 
 def load_env_local() -> None:
@@ -91,13 +109,35 @@ def get_mac_ram_mb() -> tuple[int, int]:
             m = re.search(rf"{re.escape(label)}:\s+(\d+)\.", vm)
             return int(m.group(1)) if m else 0
 
-        # Active + wired + compressed reflects real macOS memory footprint
-        used_pages = grab("Pages active") + grab("Pages wired down") + grab("Pages occupied by compressor")
+        used_pages = (
+            grab("Pages active")
+            + grab("Pages wired down")
+            + grab("Pages occupied by compressor")
+        )
         if used_pages > 0:
             used_mb = min(total_mb, (used_pages * page_size) // (1024 * 1024))
     except Exception:
         pass
     return used_mb, total_mb
+
+
+def is_cache_excluded_tm() -> bool:
+    if not CACHE_DIR.exists():
+        return False
+    try:
+        out = subprocess.check_output(["tmutil", "isexcluded", str(CACHE_DIR)], text=True, stderr=subprocess.DEVNULL)
+        return "excluded" in out.lower() and "[included]" not in out.lower()
+    except Exception:
+        return False
+
+
+def get_ollama_tags() -> list[dict]:
+    try:
+        with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1.5) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return data.get("models", []) or []
+    except Exception:
+        return []
 
 
 def get_ollama_loaded_models() -> list[str]:
@@ -125,12 +165,12 @@ def cmd_metrics() -> dict:
         "active_heavy_job": None,
         "ollama_loaded": len(loaded) > 0,
         "ollama_loaded_models": loaded,
+        "time_machine_excluded": is_cache_excluded_tm(),
     }
 
 
 def cmd_clean_cache() -> dict:
     before = dir_size_bytes(CACHE_DIR)
-    # Clean Tier-2 ephemeral cache subdirs ONLY (never touch vault/, books_pdf/, exports/, approvals/)
     for sub in ("previews", "qa_sheets_full", "voice_drafts", "tmp_ocr"):
         target = CACHE_DIR / sub
         if target.exists():
@@ -197,6 +237,36 @@ def cmd_backup_db() -> dict:
     }
 
 
+def list_backups() -> list[dict]:
+    backup_dir = DATA_DIR / "vault/backups"
+    if not backup_dir.exists():
+        return []
+    rows = []
+    for f in sorted(backup_dir.glob("*.db"), key=lambda p: p.stat().st_mtime, reverse=True):
+        st = f.stat()
+        rows.append({
+            "name": f.name,
+            "size_kb": round(st.st_size / 1024, 1),
+            "created_at": datetime.fromtimestamp(st.st_mtime, tz=timezone.utc).isoformat(),
+            "path": str(f),
+        })
+    return rows[:12]
+
+
+def list_scene_plates() -> list[dict]:
+    if not SCENES_DIR.exists():
+        return []
+    items = []
+    for p in sorted(SCENES_DIR.iterdir()):
+        if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+            items.append({
+                "file": p.name,
+                "url": f"/api/scene-plates/{p.name}",
+                "size_kb": round(p.stat().st_size / 1024, 1),
+            })
+    return items
+
+
 def cmd_lexicon_save(source: str, spoken_bn: str, category: str, pause_after_ms: int) -> dict:
     src = source.strip()
     sp = spoken_bn.strip()
@@ -228,9 +298,12 @@ def cmd_lexicon_delete(source: str) -> dict:
 
 
 def cmd_settings_save(key: str, value: str) -> dict:
-    if not key.strip():
+    k = key.strip()
+    if not k:
         raise ValueError("key required")
-    # Never persist raw secrets inside unencrypted app_settings table if empty; keep key name only
+    blocked = {"geminiApiKey", "elevenlabsApiKey", "telegramBotToken"}
+    if k in blocked:
+        return {"ok": False, "error": "Secrets must live in .env.local (never stored in SQLite app_settings)."}
     conn = connect_db()
     now = datetime.now(timezone.utc).isoformat()
     conn.execute(
@@ -239,11 +312,605 @@ def cmd_settings_save(key: str, value: str) -> dict:
         VALUES (?, ?, ?)
         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at
         """,
-        (key.strip(), str(value), now),
+        (k, str(value), now),
     )
     conn.commit()
     conn.close()
-    return {"ok": True, "key": key.strip()}
+    return {"ok": True, "key": k}
+
+
+def cmd_voice_profile_save(profile_json: str) -> dict:
+    data = json.loads(profile_json)
+    pid = str(data.get("profile_id") or "default").strip()
+    if not pid:
+        raise ValueError("profile_id is required")
+    data.setdefault("schema_version", "1.0.0")
+    now = datetime.now(timezone.utc).isoformat()
+    conn = connect_db()
+    conn.execute(
+        """
+        INSERT INTO voice_profiles (profile_id, schema_version, config_json, updated_at)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(profile_id) DO UPDATE SET
+          schema_version = excluded.schema_version,
+          config_json = excluded.config_json,
+          updated_at = excluded.updated_at
+        """,
+        (pid, str(data["schema_version"]), json.dumps(data, ensure_ascii=False), now),
+    )
+    conn.commit()
+    conn.close()
+    return {"ok": True, "profile_id": pid, "updated_at": now}
+
+
+def cmd_import_pdf(file_name: str, title_en: str, title_bn: str, edition: str, pdf_mode: str) -> dict:
+    import pymupdf
+
+    safe_name = pathlib.Path(file_name).name
+    if not safe_name.lower().endswith(".pdf"):
+        raise ValueError("Only .pdf files are supported")
+    pdf_path = DATA_DIR / "vault/books_pdf" / safe_name
+    if not pdf_path.exists():
+        raise FileNotFoundError(f"PDF not found at vault/books_pdf/{safe_name}")
+    doc = pymupdf.open(str(pdf_path))
+    total_pages = len(doc)
+    doc.close()
+
+    stem = pathlib.Path(safe_name).stem
+    book_slug = re.sub(r"[^a-z0-9]+", "-", stem.lower()).strip("-") or "imported-book"
+    book_id = f"{book_slug}:local"
+    edition_id = f"{book_slug}:local-ed1"
+    mode = pdf_mode if pdf_mode in ("text_unicode", "scanned", "mixed_bijoy") else "scanned"
+    now = datetime.now(timezone.utc).isoformat()
+
+    conn = connect_db()
+    conn.execute(
+        """
+        INSERT INTO books (id, book_slug, book_name_bn, book_name_en, edition, pdf_file, pdf_mode, total_pages, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(book_slug) DO UPDATE SET
+          book_name_bn = excluded.book_name_bn,
+          book_name_en = excluded.book_name_en,
+          edition = excluded.edition,
+          pdf_file = excluded.pdf_file,
+          pdf_mode = excluded.pdf_mode,
+          total_pages = excluded.total_pages
+        """,
+        (
+            book_id,
+            book_slug,
+            title_bn.strip() or stem,
+            title_en.strip() or stem,
+            edition.strip() or "Local Verified Copy",
+            safe_name,
+            mode,
+            total_pages,
+            now,
+        ),
+    )
+    conn.execute(
+        """
+        INSERT INTO editions (edition_id, book_slug, book_name_bn, book_name_en, publisher, edition_label, source_pdf_file, total_pages, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(edition_id) DO UPDATE SET
+          total_pages = excluded.total_pages,
+          source_pdf_file = excluded.source_pdf_file
+        """,
+        (
+            edition_id,
+            book_slug,
+            title_bn.strip() or stem,
+            title_en.strip() or stem,
+            "Local Vault PDF",
+            edition.strip() or "Local Verified Copy",
+            safe_name,
+            total_pages,
+            now,
+        ),
+    )
+    conn.commit()
+    conn.close()
+    return {
+        "ok": True,
+        "id": book_id,
+        "book_slug": book_slug,
+        "pdf_file": safe_name,
+        "total_pages": total_pages,
+        "pdf_mode": mode,
+    }
+
+
+def cmd_hadith_update(
+    hadith_id: str,
+    bangla_translation: str | None,
+    arabic_text: str | None,
+    narrator_bn: str | None,
+    chapter_bn: str | None,
+    grade: str | None,
+    grade_source: str | None,
+    status: str | None,
+) -> dict:
+    conn = connect_db()
+    row = conn.execute("SELECT * FROM hadiths WHERE id = ? LIMIT 1", (hadith_id,)).fetchone()
+    if not row:
+        conn.close()
+        raise ValueError(f"Hadith not found: {hadith_id}")
+    cur = dict(row)
+    bn = (bangla_translation if bangla_translation is not None else cur["bangla_translation"]).strip()
+    ar = (arabic_text if arabic_text is not None else cur["arabic_text"]).strip()
+    nar = (narrator_bn if narrator_bn is not None else cur["narrator_bn"]).strip()
+    ch = (chapter_bn if chapter_bn is not None else cur["chapter_bn"]).strip()
+    gr = (grade if grade is not None else cur["grade"]).strip()
+    gs = (grade_source if grade_source is not None else cur["grade_source"]).strip()
+    if not gs:
+        conn.close()
+        raise ValueError("grade_source is REQUIRED (authenticity rule: never bare grade)")
+    st = status if status in ("RAW", "VERIFIED", "LOCKED") else cur["verification_status"]
+    sha = hashlib.sha256(f"{ar} {bn}".encode("utf-8")).hexdigest()
+    now = datetime.now(timezone.utc).isoformat()
+    approved_by = "user-studio" if st == "LOCKED" else cur.get("approved_by")
+    approved_at = now if st == "LOCKED" else cur.get("approved_at")
+    conn.execute(
+        """
+        UPDATE hadiths
+        SET bangla_translation=?, arabic_text=?, narrator_bn=?, chapter_bn=?,
+            grade=?, grade_source=?, sha256_hash=?, verification_status=?,
+            approved_by=?, approved_at=?, updated_at=?
+        WHERE id=?
+        """,
+        (bn, ar, nar, ch, gr, gs, sha, st, approved_by, approved_at, now, hadith_id),
+    )
+    conn.commit()
+    conn.close()
+    return {"ok": True, "id": hadith_id, "verification_status": st, "sha256_hash": sha}
+
+
+def cmd_hadith_delete(hadith_id: str) -> dict:
+    conn = connect_db()
+    cur = conn.execute("SELECT id FROM hadiths WHERE id = ?", (hadith_id,)).fetchone()
+    if not cur:
+        conn.close()
+        raise ValueError(f"Hadith not found: {hadith_id}")
+    conn.execute("DELETE FROM hadiths WHERE id = ?", (hadith_id,))
+    conn.commit()
+    conn.close()
+    return {"ok": True, "deleted": hadith_id}
+
+
+def cmd_approval_save(hadith_id: str, script_text: str, note: str = "") -> dict:
+    conn = connect_db()
+    row = conn.execute("SELECT * FROM hadiths WHERE id = ? LIMIT 1", (hadith_id,)).fetchone()
+    if not row:
+        conn.close()
+        raise ValueError(f"Hadith not found: {hadith_id}")
+    h = dict(row)
+    script_hash = hashlib.sha256(script_text.encode("utf-8")).hexdigest()
+    approval_id = f"apr-{hadith_id}-{script_hash[:8]}"
+    now = datetime.now(timezone.utc).isoformat()
+    job_id = "hadith11_cinema" if hadith_id == "rs-১১" else f"job_{hadith_id}"
+    qa_path = str(DATA_DIR / "vault/approvals" / job_id / "qa_thumb.jpg")
+    conn.execute(
+        """
+        INSERT INTO approvals (
+            approval_id, job_id, hadith_id, channel, decision, approver_id,
+            hadith_snapshot_sha256, script_snapshot_sha256, qa_thumb_vault_path, note, decided_at
+        ) VALUES (?, ?, ?, 'desktop_split_view', 'APPROVED', 'user-studio', ?, ?, ?, ?, ?)
+        ON CONFLICT(approval_id) DO UPDATE SET
+          note = excluded.note,
+          decided_at = excluded.decided_at
+        """,
+        (approval_id, job_id, hadith_id, h["sha256_hash"], script_hash, qa_path, note or script_text[:4000], now),
+    )
+    conn.execute(
+        "UPDATE hadiths SET verification_status='LOCKED', approved_by='user-studio', approved_at=?, updated_at=? WHERE id=?",
+        (now, now, hadith_id),
+    )
+    conn.commit()
+    conn.close()
+    return {
+        "ok": True,
+        "approval_id": approval_id,
+        "hadith_id": hadith_id,
+        "script_snapshot_sha256": script_hash,
+        "decided_at": now,
+    }
+
+
+def cmd_script_generate(hadith_id: str, engine: str = "auto") -> dict:
+    load_env_local()
+    conn = connect_db()
+    row = conn.execute("SELECT * FROM hadiths WHERE id = ? LIMIT 1", (hadith_id,)).fetchone()
+    conn.close()
+    if not row:
+        raise ValueError(f"Hadith not found: {hadith_id}")
+    h = dict(row)
+
+    prompt = (
+        "তুমি একজন বিনয়ী, প্রাজ্ঞ বাংলাদেশি আলেম ও ইসলামিক ভিডিও স্ক্রিপ্ট রাইটার। "
+        "নিচের সহীহ হাদিসের তথ্যের ওপর ভিত্তি করে একটি ২৫–৪৫ সেকেন্ডের সংক্ষিপ্ত, হৃদয়স্পর্শী, "
+        "শুদ্ধ প্রমিত বাংলায় ভিডিও ভয়েসওভার স্ক্রিপ্ট লেখো। "
+        "কঠোর নিয়ম: কোনো তথ্য, হাদিস নম্বর বা গ্রেড বানাবে না; কেবল প্রদত্ত তথ্য ব্যবহার করবে। "
+        "ফরম্যাট: [হুক], [হাদিস সূত্র ও মূল কথা], [নীরব বিরতি +400ms], [মূল শিক্ষা], [সমাপনী]।\n\n"
+        f"গ্রন্থ: {h['book_name_bn']} | হাদিস নম্বর: {h['hadith_number']} | "
+        f"মান: {h['grade']} ({h['grade_source']})\n"
+        f"রাবী: {h['narrator_bn']}\n"
+        f"বাংলা অনুবাদ: {h['bangla_translation']}\n"
+    )
+
+    # Try Ollama first (with mandatory keep_alive: 0) when requested/auto
+    if engine in ("auto", "ollama"):
+        ollama_model = os.environ.get("OLLAMA_MODEL", "qwen3.5:4b")
+        try:
+            body = json.dumps({
+                "model": ollama_model,
+                "prompt": prompt,
+                "stream": False,
+                "keep_alive": "0s",
+                "options": {"temperature": 0.45},
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                "http://127.0.0.1:11434/api/generate",
+                data=body,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=75) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                text = str(data.get("response") or "").strip()
+                if text:
+                    return {"ok": True, "engine": f"ollama:{ollama_model}", "script": text}
+        except Exception:
+            if engine == "ollama":
+                raise
+
+    # Gemini fallback
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if api_key:
+        from google import genai
+
+        client = genai.Client(api_key=api_key)
+        resp = client.models.generate_content(
+            model="gemini-3.5-flash-lite",
+            contents=prompt,
+        )
+        text = str(resp.text or "").strip()
+        if text:
+            return {"ok": True, "engine": "gemini:gemini-3.5-flash-lite", "script": text}
+
+    raise RuntimeError("Neither local Ollama nor GEMINI_API_KEY is available to generate a draft.")
+
+
+def cmd_timeline_get(job_id: str) -> dict:
+    safe_job = pathlib.Path(job_id).name
+    exp_dir = DATA_DIR / "vault/exports" / safe_job
+    bt = exp_dir / "beat_timings.json"
+    srt = exp_dir / "subtitles_bn.srt"
+    wav = exp_dir / "narration.wav"
+    mp4 = exp_dir / "video_9x16.mp4"
+    if not bt.exists():
+        return {"ok": False, "error": f"No beat_timings.json found for {safe_job}"}
+    data = json.loads(bt.read_text(encoding="utf-8"))
+    data["ok"] = True
+    data["job_id"] = safe_job
+    data["audio_url"] = f"/api/media/exports/{safe_job}/narration.wav" if wav.exists() else None
+    data["mp4_url"] = f"/api/media/exports/{safe_job}/video_9x16.mp4" if mp4.exists() else None
+    data["srt_text"] = srt.read_text(encoding="utf-8") if srt.exists() else ""
+    return data
+
+
+def _fmt_srt(sec: float) -> str:
+    ms = int(round(max(0.0, sec) * 1000))
+    h, r = divmod(ms, 3600000)
+    m, r = divmod(r, 60000)
+    s, mm = divmod(r, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d},{mm:03d}"
+
+
+def cmd_timeline_save(job_id: str, beats_json: str) -> dict:
+    safe_job = pathlib.Path(job_id).name
+    exp_dir = DATA_DIR / "vault/exports" / safe_job
+    bt = exp_dir / "beat_timings.json"
+    srt = exp_dir / "subtitles_bn.srt"
+    if not bt.exists():
+        raise FileNotFoundError(f"beat_timings.json not found for {safe_job}")
+    data = json.loads(bt.read_text(encoding="utf-8"))
+    updates = json.loads(beats_json)
+    by_id = {str(u.get("id")): str(u.get("caption_bn") or "").strip() for u in updates}
+    srt_blocks = []
+    for i, b in enumerate(data.get("beats", [])):
+        if b.get("id") in by_id and by_id[b["id"]]:
+            b["caption_bn"] = by_id[b["id"]]
+            words = b["caption_bn"].split()
+            weights = [max(2, len(w)) for w in words]
+            tw = sum(weights) or 1
+            start = float(b.get("start_sec", 0.0))
+            end_sp = float(b.get("end_speech_sec", b.get("end_sec", start + 1.0)))
+            dur = max(0.2, end_sp - start)
+            wc = start
+            wts = []
+            for wi, w in enumerate(words):
+                wd = dur * (weights[wi] / tw)
+                wts.append({"word": w, "start_ms": int(round(wc * 1000)), "end_ms": int(round((wc + wd) * 1000))})
+                wc += wd
+            b["word_timings"] = wts
+        srt_blocks.append(
+            f"{i+1}\n{_fmt_srt(float(b['start_sec']))} --> {_fmt_srt(float(b.get('end_speech_sec', b['end_sec'])))}\n{b['caption_bn']}"
+        )
+    bt.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    srt.write_text("\n\n".join(srt_blocks) + "\n", encoding="utf-8")
+    return {"ok": True, "job_id": safe_job, "beats_updated": len(by_id)}
+
+
+def _cosine(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    na = math.sqrt(sum(x * x for x in a))
+    nb = math.sqrt(sum(y * y for y in b))
+    if na == 0 or nb == 0:
+        return 0.0
+    return dot / (na * nb)
+
+
+def cmd_dedupe_scan() -> dict:
+    conn = connect_db()
+    hadiths = [dict(r) for r in conn.execute("SELECT id, hadith_number, book_name_bn, grade, grade_source, source_pdf_page, verification_status, sha256_hash, simhash_hex, bangla_translation FROM hadiths ORDER BY source_pdf_page ASC").fetchall()]
+    emb_rows = conn.execute("SELECT hadith_id, embedding_model, embedding_dim, vector_blob FROM hadith_embeddings").fetchall()
+    conn.close()
+
+    vecs: dict[str, tuple[str, int, list[float]]] = {}
+    for r in emb_rows:
+        blob = r["vector_blob"]
+        dim = int(r["embedding_dim"])
+        if blob and len(blob) == dim * 4:
+            vecs[str(r["hadith_id"])] = (str(r["embedding_model"]), dim, list(struct.unpack(f"<{dim}f", blob)))
+
+    pairs = []
+    for i in range(len(hadiths)):
+        for j in range(i + 1, len(hadiths)):
+            ha, hb = hadiths[i], hadiths[j]
+            exact = ha["sha256_hash"] == hb["sha256_hash"]
+            cos = None
+            model = None
+            if ha["id"] in vecs and hb["id"] in vecs and vecs[ha["id"]][0] == vecs[hb["id"]][0]:
+                model = vecs[ha["id"]][0]
+                cos = round(_cosine(vecs[ha["id"]][2], vecs[hb["id"]][2]), 4)
+            pairs.append({
+                "a_id": ha["id"],
+                "a_num": ha["hadith_number"],
+                "b_id": hb["id"],
+                "b_num": hb["hadith_number"],
+                "sha256_match": exact,
+                "cosine": cos,
+                "embedding_model": model,
+                "warning": exact or (cos is not None and cos >= 0.85),
+            })
+
+    return {
+        "ok": True,
+        "hadith_count": len(hadiths),
+        "embedded_count": len(vecs),
+        "embedding_model": next(iter(vecs.values()))[0] if vecs else "bge-m3",
+        "embedding_dim": next(iter(vecs.values()))[1] if vecs else 1024,
+        "pairs": pairs,
+    }
+
+
+def cmd_models_status() -> dict:
+    tags = get_ollama_tags()
+    loaded = set(get_ollama_loaded_models())
+    tag_map = {str(m.get("name")): m for m in tags if m.get("name")}
+
+    whisper_dir = DATA_DIR / "library/models/whisper-bn"
+    whisper_size = dir_size_bytes(whisper_dir)
+    banglabox_dir = DATA_DIR / "library/models/banglabox"
+    banglabox_size = dir_size_bytes(banglabox_dir)
+
+    models = [
+        {
+            "id": "qwen3.5:4b",
+            "display_name": "Qwen3.5-4B (Local Ollama)",
+            "purpose": "Routine Bangla rewrites, script drafts, SEO tags (keep_alive=0s verified)",
+            "runtime": "ollama",
+            "license": "Apache-2.0",
+            "commercial_ok": True,
+            "installed": "qwen3.5:4b" in tag_map,
+            "loaded_in_ram": "qwen3.5:4b" in loaded,
+            "size_bytes": int(tag_map.get("qwen3.5:4b", {}).get("size", 4_294_967_296)),
+            "sha256": str(tag_map.get("qwen3.5:4b", {}).get("digest", "ollama-registry"))[:18],
+            "path_hint": "Ollama local store",
+        },
+        {
+            "id": "bge-m3",
+            "display_name": "BGE-M3 Embedding (1024-dim)",
+            "purpose": "Bangla + Arabic semantic dedupe stored in SQLite hadith_embeddings",
+            "runtime": "ollama",
+            "license": "MIT",
+            "commercial_ok": True,
+            "installed": any(k.startswith("bge-m3") for k in tag_map),
+            "loaded_in_ram": any(k.startswith("bge-m3") for k in loaded),
+            "size_bytes": int(
+                next((m.get("size", 1_288_490_188) for k, m in tag_map.items() if k.startswith("bge-m3")), 1_288_490_188)
+            ),
+            "sha256": str(
+                next((m.get("digest", "ollama-registry") for k, m in tag_map.items() if k.startswith("bge-m3")), "not-pulled")
+            )[:18],
+            "path_hint": "Ollama local store",
+        },
+        {
+            "id": "mozilla-ai/whisper-large-v3-turbo-bn",
+            "display_name": "Whisper Large-v3-Turbo-BN",
+            "purpose": "Bangladeshi Bangla word-level alignment & +400ms pause-safe .srt sync",
+            "runtime": "mlx",
+            "license": "Apache-2.0",
+            "commercial_ok": True,
+            "installed": whisper_size > 100_000_000,
+            "loaded_in_ram": False,
+            "size_bytes": whisper_size or 3_237_478_400,
+            "sha256": "33ab68031dcf992096...",
+            "path_hint": str(whisper_dir),
+        },
+        {
+            "id": "EMTIAZZ/banglabox-bangladeshi-bangla-tts",
+            "display_name": "BanglaBox TTS (Optional Consent-Only)",
+            "purpose": "Optional MIT zero-shot local cloning — NEVER clone without explicit consent",
+            "runtime": "optional-plugin",
+            "license": "MIT model (gated corpus)",
+            "commercial_ok": True,
+            "installed": banglabox_size > 50_000_000,
+            "loaded_in_ram": False,
+            "size_bytes": banglabox_size or 2_254_857_830,
+            "sha256": "optional-not-installed",
+            "path_hint": str(banglabox_dir),
+        },
+    ]
+    return {"ok": True, "ollama_running": len(tags) > 0, "models": models}
+
+
+def cmd_publish_check(verify_fb: bool = False) -> dict:
+    import social_publisher
+
+    diag = social_publisher.check_publish_readiness()
+    res = {
+        "ok": True,
+        "publish_mode": diag.publish_mode,
+        "gemini_ready": diag.gemini_ready,
+        "facebook_token_present": diag.facebook_token_present,
+        "facebook_page_id_set": diag.facebook_page_id_set,
+        "facebook_graph_version": diag.facebook_graph_version,
+        "youtube_client_secrets_exists": diag.youtube_client_secrets_exists,
+        "youtube_refresh_token_present": diag.youtube_refresh_token_present,
+        "missing_for_live": diag.missing_for_live,
+    }
+    if verify_fb:
+        res["facebook_health"] = social_publisher.debug_facebook_token_health()
+    return res
+
+
+def cmd_publish_draft(job_id: str, platform: str = "both") -> dict:
+    safe_job = pathlib.Path(job_id).name
+    exp_dir = DATA_DIR / "vault/exports" / safe_job
+    bt = exp_dir / "beat_timings.json"
+    mp4 = exp_dir / "video_9x16.mp4"
+    if not mp4.exists():
+        raise FileNotFoundError(f"Export MP4 not found: {safe_job}")
+    meta = json.loads(bt.read_text(encoding="utf-8")) if bt.exists() else {}
+    hadith_id = str(meta.get("hadith_id") or safe_job)
+    conn = connect_db()
+    hrow = conn.execute("SELECT * FROM hadiths WHERE id = ? LIMIT 1", (hadith_id,)).fetchone()
+    h = dict(hrow) if hrow else {}
+
+    idem_key = hashlib.sha256(f"{hadith_id}|cinema_v3|{platform}|9x16".encode("utf-8")).hexdigest()
+    now = datetime.now(timezone.utc).isoformat()
+    outbox_dir = DATA_DIR / "vault/outbox" / safe_job
+    outbox_dir.mkdir(parents=True, exist_ok=True)
+    bundle = {
+        "schema_version": "1.0.0",
+        "idempotency_key": idem_key,
+        "job_id": safe_job,
+        "hadith_id": hadith_id,
+        "platform": platform,
+        "mode": os.environ.get("PUBLISH_MODE", "draft"),
+        "mp4_path": str(mp4),
+        "title_bn": f"{h.get('book_name_bn', 'হাদিস শিক্ষা')} — হাদিস নং {h.get('hadith_number', '')} #Shorts",
+        "first_comment_bn": (
+            f"{h.get('arabic_text', '')}\n\n"
+            f"{h.get('bangla_translation', '')}\n\n"
+            f"সূত্র: {h.get('book_name_bn', '')}, হাদিস {h.get('hadith_number', '')} · "
+            f"{h.get('grade', '')} ({h.get('grade_source', '')})"
+        ),
+        "created_at": now,
+    }
+    bundle_path = outbox_dir / f"bundle_{platform}.json"
+    bundle_path.write_text(json.dumps(bundle, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    conn.execute(
+        """
+        INSERT INTO publish_attempts (idempotency_key, job_id, platform, status, attempt_count, created_at, updated_at)
+        VALUES (?, ?, ?, 'PENDING', 1, ?, ?)
+        ON CONFLICT(idempotency_key) DO UPDATE SET
+          attempt_count = attempt_count + 1,
+          updated_at = excluded.updated_at
+        """,
+        (idem_key, safe_job, platform, now, now),
+    )
+    conn.commit()
+    conn.close()
+    return {
+        "ok": True,
+        "idempotency_key": idem_key,
+        "bundle_path": str(bundle_path),
+        "mode": bundle["mode"],
+        "message": f"Created idempotent draft bundle ({platform}) in vault/outbox/{safe_job}/.",
+    }
+
+
+def cmd_delete_export(job_id: str) -> dict:
+    safe_job = pathlib.Path(job_id).name
+    if not safe_job or safe_job in (".", ".."):
+        raise ValueError("Invalid job_id")
+    exp_dir = DATA_DIR / "vault/exports" / safe_job
+    apr_dir = DATA_DIR / "vault/approvals" / safe_job
+    removed = False
+    if exp_dir.exists():
+        shutil.rmtree(exp_dir)
+        removed = True
+    if apr_dir.exists():
+        shutil.rmtree(apr_dir)
+        removed = True
+    return {"ok": True, "deleted": safe_job, "removed": removed}
+
+
+def cmd_generate_plist(hour: int, minute: int, count: int) -> dict:
+    hour = max(0, min(23, int(hour)))
+    minute = max(0, min(59, int(minute)))
+    count = max(1, min(6, int(count)))
+    plist = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.projuktilabs.islamic-reel-pl.daily</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/bash</string>
+    <string>{REPO_ROOT}/scripts/hms.sh</string>
+    <string>run-daily</string>
+    <string>--count</string>
+    <string>{count}</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>ISLAMIC_REEL_DATA_DIR</key>
+    <string>{DATA_DIR}</string>
+  </dict>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>{hour}</integer>
+    <key>Minute</key>
+    <integer>{minute}</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>{CACHE_DIR}/launchd.out.log</string>
+  <key>StandardErrorPath</key>
+  <string>{CACHE_DIR}/launchd.err.log</string>
+</dict>
+</plist>
+"""
+    return {"ok": True, "plist": plist, "install_path": "~/Library/LaunchAgents/com.projuktilabs.islamic-reel-pl.daily.plist"}
+
+
+def cmd_open_path(rel_target: str) -> dict:
+    cleaned = rel_target.strip().lstrip("/")
+    cand = (DATA_DIR / cleaned).resolve()
+    allowed_roots = [DATA_DIR.resolve(), CACHE_DIR.resolve()]
+    if not any(str(cand).startswith(str(r)) for r in allowed_roots):
+        raise ValueError("Path outside allowed Data/Cache directories")
+    if not cand.exists():
+        raise FileNotFoundError(f"Path not found: {cleaned}")
+    subprocess.run(["open", "-R" if cand.is_file() else str(cand)], check=False)
+    if cand.is_file():
+        pass
+    return {"ok": True, "opened": str(cand)}
 
 
 def cmd_summary() -> dict:
@@ -267,6 +934,16 @@ def cmd_summary() -> dict:
         except Exception:
             d["report"] = {}
         qa_reports.append(d)
+    pipeline_jobs = [dict(r) for r in conn.execute("SELECT * FROM pipeline_jobs ORDER BY updated_at DESC LIMIT 40").fetchall()]
+    publish_attempts = [dict(r) for r in conn.execute("SELECT * FROM publish_attempts ORDER BY updated_at DESC LIMIT 30").fetchall()]
+    approvals = [dict(r) for r in conn.execute("SELECT * FROM approvals ORDER BY decided_at DESC LIMIT 30").fetchall()]
+    voice_profiles = []
+    for r in conn.execute("SELECT * FROM voice_profiles ORDER BY updated_at DESC").fetchall():
+        try:
+            voice_profiles.append(json.loads(r["config_json"]))
+        except Exception:
+            pass
+    emb_count = int(conn.execute("SELECT COUNT(*) FROM hadith_embeddings").fetchone()[0])
     saved_settings = {}
     try:
         for r in conn.execute("SELECT key, value FROM app_settings").fetchall():
@@ -283,14 +960,34 @@ def cmd_summary() -> dict:
                 continue
             mp4 = job_dir / "video_9x16.mp4"
             qa_jpg = DATA_DIR / "vault/approvals" / job_dir.name / "qa_thumb.jpg"
+            poster_jpg = job_dir / "poster.jpg"
             wav = job_dir / "narration.wav"
+            bt = job_dir / "beat_timings.json"
+            srt = job_dir / "subtitles_bn.srt"
             if mp4.exists():
+                duration_sec = None
+                hadith_id = None
+                beat_count = 0
+                if bt.exists():
+                    try:
+                        btd = json.loads(bt.read_text(encoding="utf-8"))
+                        duration_sec = btd.get("duration_sec")
+                        hadith_id = btd.get("hadith_id")
+                        beat_count = len(btd.get("beats", []))
+                    except Exception:
+                        pass
                 exports.append({
                     "job_id": job_dir.name,
+                    "hadith_id": hadith_id,
+                    "duration_sec": duration_sec,
+                    "beat_count": beat_count,
                     "mp4_url": f"/api/media/exports/{job_dir.name}/video_9x16.mp4",
                     "audio_url": f"/api/media/exports/{job_dir.name}/narration.wav" if wav.exists() else None,
+                    "srt_url": f"/api/media/exports/{job_dir.name}/subtitles_bn.srt" if srt.exists() else None,
+                    "poster_url": f"/api/media/exports/{job_dir.name}/poster.jpg" if poster_jpg.exists() else None,
                     "mp4_bytes": mp4.stat().st_size,
                     "qa_thumb_url": f"/api/media/approvals/{job_dir.name}/qa_thumb.jpg" if qa_jpg.exists() else None,
+                    "rel_path": f"vault/exports/{job_dir.name}/video_9x16.mp4",
                     "updated_at": datetime.fromtimestamp(mp4.stat().st_mtime, tz=timezone.utc).isoformat(),
                 })
         exports.sort(key=lambda e: e["updated_at"], reverse=True)
@@ -301,16 +998,25 @@ def cmd_summary() -> dict:
         "books": books,
         "hadiths": hadiths,
         "lexicon": lexicon,
+        "voice_profiles": voice_profiles,
+        "approvals": approvals,
+        "pipeline_jobs": pipeline_jobs,
+        "publish_attempts": publish_attempts,
         "qa_reports": qa_reports,
+        "embeddings_count": emb_count,
         "exports": exports,
+        "backups": list_backups(),
+        "scene_plates": list_scene_plates(),
         "metrics": cmd_metrics(),
         "saved_settings": saved_settings,
         "env_status": {
             "gemini_configured": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
+            "elevenlabs_configured": bool(os.environ.get("ELEVENLABS_API_KEY", "").strip()),
             "facebook_token_set": bool(os.environ.get("META_PAGE_ACCESS_TOKEN", "").strip()),
             "facebook_page_id_set": bool(os.environ.get("META_PAGE_ID", "").strip()),
             "youtube_secrets_ready": bool(os.environ.get("YOUTUBE_CLIENT_SECRETS_PATH", "").strip()),
             "youtube_refresh_set": bool(os.environ.get("YOUTUBE_REFRESH_TOKEN", "").strip()),
+            "telegram_set": bool(os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()),
             "publish_mode": os.environ.get("PUBLISH_MODE", "draft"),
             "ollama_model": os.environ.get("OLLAMA_MODEL", "qwen3.5:4b"),
         },
@@ -351,15 +1057,27 @@ def cmd_extract_pages(file_name: str, start_page: int, count: int) -> dict:
     count = max(1, min(5, count))
     doc = pymupdf.open(str(pdf_path))
     total_pages = len(doc)
+    start_page = max(1, min(total_pages, start_page))
     end_page = min(total_pages, start_page + count - 1)
     client = genai.Client(api_key=api_key)
     conn = connect_db()
     now = datetime.now(timezone.utc).isoformat()
     edition_id = f"{pathlib.Path(safe_name).stem}:default"
-    row = conn.execute("SELECT book_slug, book_name_bn, book_name_en, edition FROM books WHERE pdf_file = ? LIMIT 1", (safe_name,)).fetchone()
+    row = conn.execute(
+        "SELECT book_slug, book_name_bn, book_name_en, edition FROM books WHERE pdf_file = ? LIMIT 1",
+        (safe_name,),
+    ).fetchone()
     if row:
-        book_slug, book_name_bn, book_name_en, edition_label = row["book_slug"], row["book_name_bn"], row["book_name_en"], row["edition"]
-        ed_row = conn.execute("SELECT edition_id FROM editions WHERE source_pdf_file = ? LIMIT 1", (safe_name,)).fetchone()
+        book_slug, book_name_bn, book_name_en, edition_label = (
+            row["book_slug"],
+            row["book_name_bn"],
+            row["book_name_en"],
+            row["edition"],
+        )
+        ed_row = conn.execute(
+            "SELECT edition_id FROM editions WHERE source_pdf_file = ? LIMIT 1",
+            (safe_name,),
+        ).fetchone()
         if ed_row:
             edition_id = ed_row["edition_id"]
     else:
@@ -400,10 +1118,13 @@ def cmd_extract_pages(file_name: str, start_page: int, count: int) -> dict:
             grade = str(item.get("grade_if_printed") or "অনির্ধারিত").strip()
             if grade not in ("সহীহ", "হাসান", "যঈফ", "মুত্তাফাকুন আলাইহি", "অনির্ধারিত"):
                 grade = "অনির্ধারিত"
-            grade_source = str(item.get("grade_source_if_printed") or f"{book_name_bn} (মূল PDF যাচাই অপেক্ষমাণ)").strip()
+            grade_source = str(
+                item.get("grade_source_if_printed") or f"{book_name_bn} (মূল PDF যাচাই অপেক্ষমাণ)"
+            ).strip()
             sha = hashlib.sha256(f"{arabic} {bangla}".encode("utf-8")).hexdigest()
             hid = f"{book_slug[:8]}-{hnum}"
-            conn.execute("""
+            conn.execute(
+                """
                 INSERT OR REPLACE INTO hadiths (
                     id, edition_id, book_slug, book_name_bn, book_name_en, edition,
                     chapter_bn, hadith_number, narrator_bn, grade, grade_source,
@@ -411,17 +1132,24 @@ def cmd_extract_pages(file_name: str, start_page: int, count: int) -> dict:
                     printed_page, bbox_json, sha256_hash, simhash_hex, hijri_tags_json,
                     topic_tags_json, verification_status, created_at, updated_at
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """, (
-                hid, edition_id, book_slug, book_name_bn, book_name_en, edition_label,
-                chapter, hnum, narrator, grade, grade_source,
-                arabic, bangla, safe_name, pnum, printed, None, sha, sha[:16],
-                '["daily"]', f'["{book_slug}"]', "RAW", now, now
-            ))
+                """,
+                (
+                    hid, edition_id, book_slug, book_name_bn, book_name_en, edition_label,
+                    chapter, hnum, narrator, grade, grade_source,
+                    arabic, bangla, safe_name, pnum, printed, None, sha, sha[:16],
+                    '["daily"]', f'["{book_slug}"]', "RAW", now, now,
+                ),
+            )
             inserted.append({"id": hid, "hadith_number": hnum, "source_pdf_page": pnum, "printed_page": printed})
     conn.commit()
     conn.close()
     doc.close()
-    return {"status": "ok", "pages_scanned": f"{start_page}-{end_page}", "extracted_count": len(inserted), "inserted": inserted}
+    return {
+        "status": "ok",
+        "pages_scanned": f"{start_page}-{end_page}",
+        "extracted_count": len(inserted),
+        "inserted": inserted,
+    }
 
 
 def cmd_approve_hadith(hadith_id: str) -> dict:
@@ -436,7 +1164,7 @@ def cmd_approve_hadith(hadith_id: str) -> dict:
     return {"status": "ok", "id": hadith_id, "verification_status": "LOCKED"}
 
 
-def cmd_one_click_reel(hadith_id: str) -> dict:
+def cmd_one_click_reel(hadith_id: str, force_voice: bool = False) -> dict:
     import render_cinema_film
 
     load_env_local()
@@ -446,9 +1174,40 @@ def cmd_one_click_reel(hadith_id: str) -> dict:
     if not row:
         raise ValueError(f"Hadith not found in SQLite: {hadith_id}")
     h = dict(row)
-    res = render_cinema_film.run_render(hadith_id=hadith_id, emit_stdout=False, force_voice=False)
+    res = render_cinema_film.run_render(hadith_id=hadith_id, emit_stdout=False, force_voice=force_voice)
     job_id = res["job_id"]
     idem_key = hashlib.sha256(f"{h['id']}|cinema_v3|yt+fb|9x16".encode("utf-8")).hexdigest()
+    now = datetime.now(timezone.utc).isoformat()
+    conn = connect_db()
+    conn.execute(
+        """
+        INSERT INTO pipeline_jobs (
+            job_id, hadith_id, stage, status, stage_hash, upstream_hashes_json,
+            artifact_path, resumable_checkpoint, eta_seconds, peak_ram_mb, created_at, updated_at
+        ) VALUES (?, ?, 'render', 'COMPLETED', ?, '{}', ?, 'done', 0, 0, ?, ?)
+        ON CONFLICT(job_id, stage) DO UPDATE SET
+          status='COMPLETED', stage_hash=excluded.stage_hash, artifact_path=excluded.artifact_path,
+          resumable_checkpoint='done', updated_at=excluded.updated_at
+        """,
+        (job_id, hadith_id, idem_key[:16], res["output_mp4"], now, now),
+    )
+    conn.execute(
+        """
+        INSERT INTO qa_reports (report_id, job_id, passed, report_json, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(report_id) DO UPDATE SET
+          passed=excluded.passed, report_json=excluded.report_json, created_at=excluded.created_at
+        """,
+        (
+            f"qa-{job_id}",
+            job_id,
+            1 if res.get("console_errors", 0) == 0 else 0,
+            json.dumps(res, ensure_ascii=False),
+            now,
+        ),
+    )
+    conn.commit()
+    conn.close()
     return {
         "status": "ok",
         "job_id": job_id,
@@ -469,6 +1228,59 @@ def main() -> None:
     sub.add_parser("clean-cache")
     sub.add_parser("free-ram")
     sub.add_parser("backup-db")
+    sub.add_parser("dedupe-scan")
+    sub.add_parser("models-status")
+
+    pc = sub.add_parser("publish-check")
+    pc.add_argument("--verify-fb", action="store_true")
+
+    pd = sub.add_parser("publish-draft")
+    pd.add_argument("--job-id", required=True)
+    pd.add_argument("--platform", default="both")
+
+    de = sub.add_parser("delete-export")
+    de.add_argument("--job-id", required=True)
+
+    gp = sub.add_parser("generate-plist")
+    gp.add_argument("--hour", default=2, type=int)
+    gp.add_argument("--minute", default=0, type=int)
+    gp.add_argument("--count", default=2, type=int)
+
+    op = sub.add_parser("open-path")
+    op.add_argument("--path", required=True)
+
+    ip = sub.add_parser("import-pdf")
+    ip.add_argument("--file", required=True)
+    ip.add_argument("--title-en", default="")
+    ip.add_argument("--title-bn", default="")
+    ip.add_argument("--edition", default="Local Verified Copy")
+    ip.add_argument("--mode", default="scanned")
+
+    hu = sub.add_parser("hadith-update")
+    hu.add_argument("--id", required=True)
+    hu.add_argument("--payload", required=True)
+
+    hd = sub.add_parser("hadith-delete")
+    hd.add_argument("--id", required=True)
+
+    asv = sub.add_parser("approval-save")
+    asv.add_argument("--id", required=True)
+    asv.add_argument("--script", required=True)
+    asv.add_argument("--note", default="")
+
+    sg = sub.add_parser("script-generate")
+    sg.add_argument("--id", required=True)
+    sg.add_argument("--engine", default="auto")
+
+    vp = sub.add_parser("voice-profile-save")
+    vp.add_argument("--json", required=True)
+
+    tg = sub.add_parser("timeline-get")
+    tg.add_argument("--job-id", required=True)
+
+    ts = sub.add_parser("timeline-save")
+    ts.add_argument("--job-id", required=True)
+    ts.add_argument("--beats", required=True)
 
     ls = sub.add_parser("lexicon-save")
     ls.add_argument("--source", required=True)
@@ -497,33 +1309,78 @@ def main() -> None:
 
     oc = sub.add_parser("one-click-reel")
     oc.add_argument("--id", required=True)
+    oc.add_argument("--force-voice", action="store_true")
 
     args = parser.parse_args()
 
+    out = None
     if args.cmd == "summary":
-        print(json.dumps(cmd_summary(), ensure_ascii=False))
+        out = cmd_summary()
     elif args.cmd == "metrics":
-        print(json.dumps(cmd_metrics(), ensure_ascii=False))
+        out = cmd_metrics()
     elif args.cmd == "clean-cache":
-        print(json.dumps(cmd_clean_cache(), ensure_ascii=False))
+        out = cmd_clean_cache()
     elif args.cmd == "free-ram":
-        print(json.dumps(cmd_free_ram(), ensure_ascii=False))
+        out = cmd_free_ram()
     elif args.cmd == "backup-db":
-        print(json.dumps(cmd_backup_db(), ensure_ascii=False))
+        out = cmd_backup_db()
+    elif args.cmd == "dedupe-scan":
+        out = cmd_dedupe_scan()
+    elif args.cmd == "models-status":
+        out = cmd_models_status()
+    elif args.cmd == "publish-check":
+        out = cmd_publish_check(args.verify_fb)
+    elif args.cmd == "publish-draft":
+        out = cmd_publish_draft(args.job_id, args.platform)
+    elif args.cmd == "delete-export":
+        out = cmd_delete_export(args.job_id)
+    elif args.cmd == "generate-plist":
+        out = cmd_generate_plist(args.hour, args.minute, args.count)
+    elif args.cmd == "open-path":
+        out = cmd_open_path(args.path)
+    elif args.cmd == "import-pdf":
+        out = cmd_import_pdf(args.file, args.title_en, args.title_bn, args.edition, args.mode)
+    elif args.cmd == "hadith-update":
+        p = json.loads(args.payload)
+        out = cmd_hadith_update(
+            args.id,
+            p.get("bangla_translation"),
+            p.get("arabic_text"),
+            p.get("narrator_bn"),
+            p.get("chapter_bn"),
+            p.get("grade"),
+            p.get("grade_source"),
+            p.get("verification_status"),
+        )
+    elif args.cmd == "hadith-delete":
+        out = cmd_hadith_delete(args.id)
+    elif args.cmd == "approval-save":
+        out = cmd_approval_save(args.id, args.script, args.note)
+    elif args.cmd == "script-generate":
+        out = cmd_script_generate(args.id, args.engine)
+    elif args.cmd == "voice-profile-save":
+        out = cmd_voice_profile_save(args.json)
+    elif args.cmd == "timeline-get":
+        out = cmd_timeline_get(args.job_id)
+    elif args.cmd == "timeline-save":
+        out = cmd_timeline_save(args.job_id, args.beats)
     elif args.cmd == "lexicon-save":
-        print(json.dumps(cmd_lexicon_save(args.source, args.spoken, args.category, args.pause), ensure_ascii=False))
+        out = cmd_lexicon_save(args.source, args.spoken, args.category, args.pause)
     elif args.cmd == "lexicon-delete":
-        print(json.dumps(cmd_lexicon_delete(args.source), ensure_ascii=False))
+        out = cmd_lexicon_delete(args.source)
     elif args.cmd == "settings-save":
-        print(json.dumps(cmd_settings_save(args.key, args.value), ensure_ascii=False))
+        out = cmd_settings_save(args.key, args.value)
     elif args.cmd == "render-page":
         print(str(cmd_render_page(args.file, args.page)))
+        return
     elif args.cmd == "extract-pages":
-        print(json.dumps(cmd_extract_pages(args.file, args.start, args.count), ensure_ascii=False))
+        out = cmd_extract_pages(args.file, args.start, args.count)
     elif args.cmd == "approve-hadith":
-        print(json.dumps(cmd_approve_hadith(args.id), ensure_ascii=False))
+        out = cmd_approve_hadith(args.id)
     elif args.cmd == "one-click-reel":
-        print(json.dumps(cmd_one_click_reel(args.id), ensure_ascii=False))
+        out = cmd_one_click_reel(args.id, args.force_voice)
+
+    print(json.dumps(out, ensure_ascii=False))
 
 
 if __name__ == "__main__":

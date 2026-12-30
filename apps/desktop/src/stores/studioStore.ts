@@ -2,8 +2,6 @@ import { create } from "zustand";
 import type {
   FilmTimeline,
   HadithRecord,
-  LocalModelEntry,
-  PipelineJob,
   VoiceProfile,
 } from "@islamic-reel-pl/shared-types";
 import {
@@ -14,15 +12,9 @@ import {
   DEFAULT_SCRIPT_DRAFT,
   INITIAL_BOOKS,
   INITIAL_DEMO_HADITHS,
-  INITIAL_JOBS,
-  INITIAL_MODELS,
-  INITIAL_PLANNER_QUEUE,
-  INITIAL_SUBTITLES,
   INITIAL_VOICE_PRESETS,
   TEN_SYMBOLIC_SCENES,
   type BookLibraryEntry,
-  type PlannerQueueItem,
-  type SubtitleCue,
 } from "../data/demoData";
 import type { StudioRoute } from "../i18n/translations";
 import {
@@ -35,12 +27,10 @@ import {
 export type { StudioRoute };
 export type UiLocale = "en" | "bn";
 export type StudioTheme = "light" | "dark";
-export type QaAssetTab = "9x16" | "16x9" | "thumbnail" | "quote_card";
+export type NoticeTone = "info" | "success" | "error";
 
 export interface StudioSettings {
   locale: UiLocale;
-  geminiApiKey: string;
-  elevenlabsApiKey: string;
   dataDir: string;
   cacheDir: string;
   externalSsdPath: string;
@@ -50,7 +40,6 @@ export interface StudioSettings {
   publisherMode: "webhook" | "cli" | "manual";
   publisherWebhookUrl: string;
   publisherCliCmd: string;
-  telegramBotToken: string;
   telegramChatId: string;
   launchdEnabled: boolean;
   launchdTime: string;
@@ -59,9 +48,8 @@ export interface StudioSettings {
 }
 
 interface CommandSnapshot {
-  kind: "script" | "settings";
-  scriptDraft?: string;
-  settings?: StudioSettings;
+  kind: "script";
+  scriptDraft: string;
   label: string;
 }
 
@@ -94,7 +82,7 @@ function applyThemeToDom(theme: StudioTheme) {
   try {
     window.localStorage.setItem("hms_theme", theme);
   } catch {
-    // ignore storage errors in restricted contexts
+    // ignore storage errors
   }
 }
 
@@ -104,16 +92,76 @@ function applyLocaleToDom(locale: UiLocale) {
   try {
     window.localStorage.setItem("hms_locale", locale);
   } catch {
-    // ignore storage errors in restricted contexts
+    // ignore storage errors
   }
 }
 
 export interface VaultExportItem {
   job_id: string;
+  hadith_id?: string | null;
+  duration_sec?: number | null;
+  beat_count?: number;
   mp4_url: string;
+  audio_url?: string | null;
+  srt_url?: string | null;
+  poster_url?: string | null;
   mp4_bytes: number;
   qa_thumb_url: string | null;
+  rel_path?: string;
   updated_at: string;
+}
+
+export interface BackupItem {
+  name: string;
+  size_kb: number;
+  created_at: string;
+  path: string;
+}
+
+export interface ScenePlateItem {
+  file: string;
+  url: string;
+  size_kb: number;
+}
+
+export interface PipelineJobRow {
+  job_id: string;
+  hadith_id: string;
+  stage: string;
+  status: string;
+  stage_hash: string;
+  artifact_path?: string | null;
+  resumable_checkpoint: string;
+  updated_at: string;
+}
+
+export interface PublishAttemptRow {
+  idempotency_key: string;
+  job_id: string;
+  platform: string;
+  status: string;
+  attempt_count: number;
+  last_error_redacted?: string | null;
+  updated_at: string;
+}
+
+export interface ApprovalRow {
+  approval_id: string;
+  job_id: string;
+  hadith_id: string;
+  channel: string;
+  decision: string;
+  approver_id: string;
+  script_snapshot_sha256: string;
+  decided_at: string;
+}
+
+export interface QaReportRow {
+  report_id: string;
+  job_id: string;
+  passed: boolean;
+  report: Record<string, unknown>;
+  created_at: string;
 }
 
 export interface RenderProgress {
@@ -126,12 +174,50 @@ export interface RenderProgress {
 
 export interface LiveEnvStatus {
   gemini_configured: boolean;
+  elevenlabs_configured?: boolean;
   facebook_token_set: boolean;
   facebook_page_id_set: boolean;
   youtube_secrets_ready: boolean;
   youtube_refresh_set: boolean;
+  telegram_set?: boolean;
   publish_mode: string;
   ollama_model: string;
+}
+
+export interface LiveModelRow {
+  id: string;
+  display_name: string;
+  purpose: string;
+  runtime: string;
+  license: string;
+  commercial_ok: boolean;
+  installed: boolean;
+  loaded_in_ram?: boolean;
+  size_bytes: number;
+  sha256: string;
+  path_hint: string;
+}
+
+export interface RealHadithRow extends HadithRecord {
+  is_demo?: boolean;
+  printed_page?: string | null;
+  bbox_json?: string | null;
+}
+
+export interface TimelineBeat {
+  id: string;
+  index: number;
+  scene: string;
+  mood: string;
+  icon: string;
+  start_sec: number;
+  end_speech_sec?: number;
+  end_sec: number;
+  narration_bn: string;
+  caption_bn: string;
+  arabic?: string;
+  pill?: string;
+  word_timings?: Array<{ word: string; start_ms: number; end_ms: number }>;
 }
 
 interface StudioState {
@@ -150,23 +236,18 @@ interface StudioState {
     approval_proofs_bytes: number;
     active_heavy_job: string | null;
     ollama_loaded: boolean;
+    ollama_loaded_models?: string[];
+    time_machine_excluded?: boolean;
   };
-  models: LocalModelEntry[];
   books: BookLibraryEntry[];
-  hadiths: Array<
-    HadithRecord & {
-      is_demo?: boolean;
-      printed_page?: string | null;
-      bbox_json?: string | null;
-    }
-  >;
+  hadiths: RealHadithRow[];
   selectedHadithId: string;
-  plannerQueue: PlannerQueueItem[];
   scriptDraft: string;
   scriptApproved: boolean;
   scriptApprovedAt: string | null;
   autosaveStatus: "saved" | "saving";
   voiceProfile: VoiceProfile;
+  savedVoiceProfiles: VoiceProfile[];
   lexicon: LexiconEntry[];
   activeSceneId: string;
   visualMood: FilmTimeline["visual_dna_mood"];
@@ -175,56 +256,59 @@ interface StudioState {
   isPlaying: boolean;
   playheadSec: number;
   durationSec: number;
-  subtitles: SubtitleCue[];
-  jobs: PipelineJob[];
-  selectedQaAssetTab: QaAssetTab;
+  scenePlates: ScenePlateItem[];
+  vaultExports: VaultExportItem[];
+  backups: BackupItem[];
+  pipelineJobs: PipelineJobRow[];
+  publishAttempts: PublishAttemptRow[];
+  approvals: ApprovalRow[];
+  qaReports: QaReportRow[];
+  embeddingsCount: number;
+  envStatus: LiveEnvStatus | null;
   settings: StudioSettings;
   lastActionNotice: string | null;
+  noticeTone: NoticeTone;
   undoStack: CommandSnapshot[];
   redoStack: CommandSnapshot[];
-  dailyQuotaDone: number;
-  dailyQuotaTarget: number;
   isLiveVault: boolean;
+  isHydrating: boolean;
   isBusyAction: boolean;
   renderProgress: RenderProgress | null;
-  vaultExports: VaultExportItem[];
-  envStatus: LiveEnvStatus | null;
+  dataDirDisplay: string;
+  cacheDirDisplay: string;
 
-  hydrateFromVault: () => Promise<void>;
+  hydrateFromVault: (silent?: boolean) => Promise<void>;
   extractNextPages: (fileName?: string, startPage?: number, count?: number) => Promise<void>;
+  importPdfFile: (file: File, meta: { titleEn: string; titleBn: string; edition: string; mode: string }) => Promise<boolean>;
+  updateHadithRecord: (id: string, patch: Partial<RealHadithRow>) => Promise<boolean>;
+  deleteHadithRecord: (id: string) => Promise<boolean>;
   approveHadithLive: (id: string) => Promise<void>;
-  runOneClickReel: (id: string) => Promise<void>;
+  generateScriptDraft: (id: string, engine?: "auto" | "ollama" | "gemini") => Promise<void>;
+  approveScriptLive: (id: string, script: string) => Promise<void>;
+  runOneClickReel: (id: string, forceVoice?: boolean) => Promise<void>;
+  saveVoiceProfileLive: (profile: VoiceProfile) => Promise<void>;
+  createPublishDraft: (jobId: string, platform: "both" | "youtube" | "facebook") => Promise<void>;
+  deleteExportLive: (jobId: string) => Promise<void>;
+  openVaultPath: (relPath: string) => Promise<void>;
   setActiveRoute: (route: StudioRoute) => void;
   setMobileNavOpen: (open: boolean) => void;
   setTheme: (theme: StudioTheme) => void;
   toggleTheme: () => void;
   setLocale: (locale: UiLocale) => void;
   toggleLocale: () => void;
-  setNotice: (message: string | null) => void;
-
-  // Books
-  addBook: (book: BookLibraryEntry) => void;
-  // Hadith Vault
+  setNotice: (message: string | null, tone?: NoticeTone) => void;
   setSelectedHadithId: (id: string) => void;
-  // Planner
-  addDailyPlanItem: () => void;
-  promotePlannerItem: (id: string) => void;
-  // Script Studio with 50-entry Command Undo/Redo
   updateScriptDraft: (text: string, label?: string) => void;
   setAutosaveStatus: (status: "saved" | "saving") => void;
-  approveScript: () => void;
-  regenerateScriptDraft: () => void;
-  // Global Undo / Redo
   undo: () => void;
   redo: () => void;
   forceSaveNotice: () => void;
-  // Voice & Lexicon
   selectVoicePreset: (profileId: string) => void;
   updateVoiceProfile: (patch: Partial<VoiceProfile>) => void;
-  addLexiconEntry: (entry: LexiconEntry) => void;
-  updateLexiconEntry: (index: number, entry: LexiconEntry) => void;
-  deleteLexiconEntry: (index: number) => void;
-  // 3D Scene Studio
+  addLexiconEntry: (entry: LexiconEntry) => Promise<void>;
+  updateLexiconEntryLocal: (index: number, entry: LexiconEntry) => void;
+  commitLexiconEntry: (entry: LexiconEntry) => Promise<void>;
+  deleteLexiconEntry: (index: number) => Promise<void>;
   setActiveSceneId: (id: string) => void;
   setVisualMood: (mood: FilmTimeline["visual_dna_mood"]) => void;
   setSceneSeed: (seed: number) => void;
@@ -232,18 +316,11 @@ interface StudioState {
   setIsPlaying: (playing: boolean) => void;
   togglePlaying: () => void;
   setPlayheadSec: (sec: number) => void;
-  // Timeline & Subtitles
-  updateSubtitleText: (id: string, text_bn: string) => void;
-  // Render Queue & QA
-  setSelectedQaAssetTab: (tab: QaAssetTab) => void;
-  dispatchPublisherBridge: () => void;
-  enqueueRenderJob: () => void;
-  // Models & Storage & Settings
-  toggleModelPlaceholder: (modelId: string) => void;
-  cleanCachePlaceholder: () => void;
-  freeAiRamPlaceholder: () => void;
-  triggerSqliteBackup: () => void;
-  updateSettings: (patch: Partial<StudioSettings>) => void;
+  cleanCacheNow: () => Promise<void>;
+  freeAiRamNow: () => Promise<void>;
+  triggerSqliteBackup: () => Promise<void>;
+  updateSettingsLocal: (patch: Partial<StudioSettings>) => void;
+  saveSettingsToDb: (overrides?: Partial<StudioSettings>) => Promise<void>;
 }
 
 const initialLocale = readInitialLocale();
@@ -254,53 +331,57 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   mobileNavOpen: false,
   theme: initialTheme,
   metrics: {
-    ram_used_mb: 3420,
+    ram_used_mb: 0,
     ram_total_mb: 8192,
-    ram_pressure_pct: 41.7,
-    cache_size_bytes: 618 * 1024 * 1024,
+    ram_pressure_pct: 0,
+    cache_size_bytes: 0,
     cache_cap_bytes: 2 * 1024 * 1024 * 1024,
-    vault_size_bytes: 1_240 * 1024 * 1024,
-    library_size_bytes: 6_200 * 1024 * 1024,
-    exports_size_bytes: 482 * 1024 * 1024,
-    approval_proofs_bytes: 14 * 1024 * 1024,
+    vault_size_bytes: 0,
+    library_size_bytes: 0,
+    exports_size_bytes: 0,
+    approval_proofs_bytes: 0,
     active_heavy_job: null,
     ollama_loaded: false,
+    ollama_loaded_models: [],
+    time_machine_excluded: false,
   },
-  models: INITIAL_MODELS,
   books: INITIAL_BOOKS,
   hadiths: INITIAL_DEMO_HADITHS,
   selectedHadithId: INITIAL_DEMO_HADITHS[0].id,
-  plannerQueue: INITIAL_PLANNER_QUEUE,
   scriptDraft: DEFAULT_SCRIPT_DRAFT,
   scriptApproved: false,
   scriptApprovedAt: null,
   autosaveStatus: "saved",
   voiceProfile: INITIAL_VOICE_PRESETS[0],
+  savedVoiceProfiles: [],
   lexicon: [...DEFAULT_PRONUNCIATION_LEXICON],
   activeSceneId: TEN_SYMBOLIC_SCENES[0].id,
   visualMood: "fajr_blue_gold",
   sceneSeed: 42,
   cameraPreset: "slow_push_in",
-  isPlaying: true,
-  playheadSec: 4.5,
+  isPlaying: false,
+  playheadSec: 0,
   durationSec: 22,
-  subtitles: INITIAL_SUBTITLES,
-  jobs: INITIAL_JOBS,
-  selectedQaAssetTab: "9x16",
+  scenePlates: [],
+  vaultExports: [],
+  backups: [],
+  pipelineJobs: [],
+  publishAttempts: [],
+  approvals: [],
+  qaReports: [],
+  embeddingsCount: 0,
+  envStatus: null,
   settings: {
     locale: initialLocale,
-    geminiApiKey: "",
-    elevenlabsApiKey: "",
     dataDir: "~/Library/Application Support/com.projuktilabs.islamic-reel-pl",
     cacheDir: "~/Library/Caches/com.projuktilabs.islamic-reel-pl",
     externalSsdPath: "/Volumes/StudioVault/islamic-reel-archive",
     ollamaBaseUrl: "http://127.0.0.1:11434",
-    ollamaModel: "qwen3:4b",
+    ollamaModel: "qwen3.5:4b",
     embeddingModel: "bge-m3",
     publisherMode: "webhook",
     publisherWebhookUrl: "http://127.0.0.1:4100/api/webhooks/hadith-bundle",
     publisherCliCmd: "hms publish --bundle ./outbox/latest",
-    telegramBotToken: "",
     telegramChatId: "",
     launchdEnabled: false,
     launchdTime: "02:00",
@@ -308,20 +389,24 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     defaultVoiceTier: "gemini_tts",
   },
   lastActionNotice: null,
+  noticeTone: "info",
   undoStack: [],
   redoStack: [],
-  dailyQuotaDone: 1,
-  dailyQuotaTarget: 3,
   isLiveVault: false,
+  isHydrating: true,
   isBusyAction: false,
   renderProgress: null,
-  vaultExports: [],
-  envStatus: null,
+  dataDirDisplay: "~/Library/Application Support/com.projuktilabs.islamic-reel-pl",
+  cacheDirDisplay: "~/Library/Caches/com.projuktilabs.islamic-reel-pl",
 
-  hydrateFromVault: async () => {
+  hydrateFromVault: async (silent = false) => {
+    if (!silent) set({ isHydrating: true });
     try {
-      const res = await fetch("/api/vault/summary");
-      if (!res.ok) return;
+      const res = await fetch("/api/vault/summary", { cache: "no-store" });
+      if (!res.ok) {
+        set({ isHydrating: false });
+        return;
+      }
       const data = await res.json();
       const realBooks: BookLibraryEntry[] = (data.books || []).map((b: Record<string, unknown>) => ({
         id: String(b.id),
@@ -337,43 +422,70 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         file_name: String(b.pdf_file),
         is_demo: false as unknown as true,
       }));
-      const realHadiths: Array<HadithRecord & { is_demo?: boolean }> = (data.hadiths || []).map(
-        (h: HadithRecord) => ({ ...h, is_demo: false })
-      );
+      const realHadiths: RealHadithRow[] = (data.hadiths || []).map((h: HadithRecord) => ({
+        ...h,
+        is_demo: false,
+      }));
       const realLexicon: LexiconEntry[] = (data.lexicon || []).map((l: Record<string, unknown>) => ({
         source: String(l.source),
         spoken_bn: String(l.spoken_bn),
         category: (l.category as LexiconEntry["category"]) || "custom",
         pause_after_ms: Number(l.pause_after_ms || 150),
       }));
-
       const saved = (data.saved_settings || {}) as Record<string, string>;
-      set((state) => ({
-        isLiveVault: realBooks.length > 0 || realHadiths.length > 0,
-        books: realBooks.length > 0 ? realBooks : state.books,
-        hadiths: realHadiths.length > 0 ? realHadiths : state.hadiths,
-        selectedHadithId: realHadiths.length > 0 ? realHadiths[0].id : state.selectedHadithId,
-        lexicon: realLexicon.length > 0 ? realLexicon : state.lexicon,
-        metrics: data.metrics ? { ...state.metrics, ...data.metrics } : state.metrics,
-        settings: {
-          ...state.settings,
-          ...(saved.externalSsdPath ? { externalSsdPath: saved.externalSsdPath } : {}),
-          ...(saved.publisherWebhookUrl ? { publisherWebhookUrl: saved.publisherWebhookUrl } : {}),
-          ...(saved.publisherCliCmd ? { publisherCliCmd: saved.publisherCliCmd } : {}),
-          ...(saved.publisherMode ? { publisherMode: saved.publisherMode as StudioSettings["publisherMode"] } : {}),
-          ...(saved.launchdEnabled ? { launchdEnabled: saved.launchdEnabled === "true" } : {}),
-          ...(saved.launchdTime ? { launchdTime: saved.launchdTime } : {}),
-          ...(saved.launchdDailyCount ? { launchdDailyCount: Number(saved.launchdDailyCount) || 2 } : {}),
-        },
-        vaultExports: data.exports || [],
-        envStatus: data.env_status || null,
-        lastActionNotice:
+      const savedProfiles = (data.voice_profiles || []) as VoiceProfile[];
+
+      set((state) => {
+        const stillValidSelection = realHadiths.some((h) => h.id === state.selectedHadithId);
+        const nextSelected =
           realHadiths.length > 0
-            ? `Loaded ${realBooks.length} real book(s), ${realHadiths.length} extracted Hadith(s), and ${(data.exports || []).length} rendered video(s) from SQLite.`
-            : state.lastActionNotice,
-      }));
+            ? stillValidSelection
+              ? state.selectedHadithId
+              : realHadiths[0].id
+            : state.selectedHadithId;
+        const latestApproval = (data.approvals || []).find(
+          (a: ApprovalRow) => a.hadith_id === nextSelected
+        );
+        return {
+          isHydrating: false,
+          isLiveVault: true,
+          books: realBooks,
+          hadiths: realHadiths,
+          selectedHadithId: nextSelected,
+          lexicon: realLexicon.length > 0 ? realLexicon : state.lexicon,
+          savedVoiceProfiles: savedProfiles,
+          voiceProfile: savedProfiles[0] ?? state.voiceProfile,
+          metrics: data.metrics ? { ...state.metrics, ...data.metrics } : state.metrics,
+          dataDirDisplay: String(data.data_dir || state.dataDirDisplay),
+          cacheDirDisplay: String(data.cache_dir || state.cacheDirDisplay),
+          settings: {
+            ...state.settings,
+            dataDir: String(data.data_dir || state.settings.dataDir),
+            cacheDir: String(data.cache_dir || state.settings.cacheDir),
+            ...(saved.externalSsdPath ? { externalSsdPath: saved.externalSsdPath } : {}),
+            ...(saved.publisherWebhookUrl ? { publisherWebhookUrl: saved.publisherWebhookUrl } : {}),
+            ...(saved.publisherCliCmd ? { publisherCliCmd: saved.publisherCliCmd } : {}),
+            ...(saved.publisherMode ? { publisherMode: saved.publisherMode as StudioSettings["publisherMode"] } : {}),
+            ...(saved.telegramChatId !== undefined ? { telegramChatId: saved.telegramChatId } : {}),
+            ...(saved.launchdEnabled ? { launchdEnabled: saved.launchdEnabled === "true" } : {}),
+            ...(saved.launchdTime ? { launchdTime: saved.launchdTime } : {}),
+            ...(saved.launchdDailyCount ? { launchdDailyCount: Number(saved.launchdDailyCount) || 2 } : {}),
+          },
+          vaultExports: data.exports || [],
+          backups: data.backups || [],
+          scenePlates: data.scene_plates || [],
+          pipelineJobs: data.pipeline_jobs || [],
+          publishAttempts: data.publish_attempts || [],
+          approvals: data.approvals || [],
+          qaReports: data.qa_reports || [],
+          embeddingsCount: Number(data.embeddings_count || 0),
+          envStatus: data.env_status || null,
+          scriptApproved: Boolean(latestApproval),
+          scriptApprovedAt: latestApproval ? String(latestApproval.decided_at).slice(11, 16) : null,
+        };
+      });
     } catch {
-      // Plain static preview without local API middleware
+      set({ isHydrating: false });
     }
   },
 
@@ -386,7 +498,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const nextStart = startPage ?? maxPage + 1;
     set({
       isBusyAction: true,
-      lastActionNotice: `Extracting ${count} page(s) from ${fileName} starting at page ${nextStart} via Gemini Vision...`,
+      lastActionNotice: `Extracting ${count} page(s) from ${fileName} (p.${nextStart}) via Gemini Vision…`,
+      noticeTone: "info",
     });
     try {
       const res = await fetch("/api/pipeline/extract-pages", {
@@ -396,13 +509,97 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Extraction failed");
-      await get().hydrateFromVault();
+      await get().hydrateFromVault(true);
       set({
         isBusyAction: false,
-        lastActionNotice: `Extracted ${json.extracted_count} new Hadith(s) from pages ${json.pages_scanned} into SQLite!`,
+        lastActionNotice: `Extracted ${json.extracted_count} Hadith(s) from pages ${json.pages_scanned} into SQLite.`,
+        noticeTone: "success",
       });
     } catch (err) {
-      set({ isBusyAction: false, lastActionNotice: `OCR error: ${String(err)}` });
+      set({
+        isBusyAction: false,
+        lastActionNotice: `OCR failed: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+    }
+  },
+
+  importPdfFile: async (file, meta) => {
+    set({ isBusyAction: true, lastActionNotice: `Copying ${file.name} to Vault…`, noticeTone: "info" });
+    try {
+      const qs = new URLSearchParams({
+        file: file.name,
+        titleEn: meta.titleEn,
+        titleBn: meta.titleBn,
+        edition: meta.edition,
+        mode: meta.mode,
+      });
+      const res = await fetch(`/api/books/import-pdf?${qs.toString()}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/pdf" },
+        body: file,
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "PDF import failed");
+      await get().hydrateFromVault(true);
+      set({
+        isBusyAction: false,
+        lastActionNotice: `Imported ${json.pdf_file} (${json.total_pages} pages) into Protected Vault.`,
+        noticeTone: "success",
+      });
+      return true;
+    } catch (err) {
+      set({
+        isBusyAction: false,
+        lastActionNotice: `PDF import error: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+      return false;
+    }
+  },
+
+  updateHadithRecord: async (id, patch) => {
+    try {
+      const res = await fetch("/api/hadiths/update", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, ...patch }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Update failed");
+      await get().hydrateFromVault(true);
+      set({
+        lastActionNotice: `Saved edits for ${id} to SQLite (${json.verification_status}).`,
+        noticeTone: "success",
+      });
+      return true;
+    } catch (err) {
+      set({
+        lastActionNotice: `Save failed: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+      return false;
+    }
+  },
+
+  deleteHadithRecord: async (id) => {
+    try {
+      const res = await fetch("/api/hadiths/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Delete failed");
+      await get().hydrateFromVault(true);
+      set({ lastActionNotice: `Removed Hadith ${id} from SQLite.`, noticeTone: "info" });
+      return true;
+    } catch (err) {
+      set({
+        lastActionNotice: `Delete failed: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+      return false;
     }
   },
 
@@ -419,17 +616,87 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         hadiths: state.hadiths.map((h) =>
           h.id === id ? { ...h, verification_status: "LOCKED" } : h
         ),
-        lastActionNotice: `Hadith ${id} LOCKED in SQLite vault.`,
+        lastActionNotice: `Hadith ${id} locked in SQLite Vault.`,
+        noticeTone: "success",
       }));
     } catch (err) {
-      set({ lastActionNotice: `Approve failed: ${String(err)}` });
+      set({
+        lastActionNotice: `Approve failed: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
     }
   },
 
-  runOneClickReel: async (id) => {
+  generateScriptDraft: async (id, engine = "auto") => {
     set({
       isBusyAction: true,
-      renderProgress: { active: true, pct: 3, stage: "Starting", detail: `Preparing Hadith ${id}...`, elapsed_sec: 0 },
+      lastActionNotice: `Generating Bangla narration draft (${engine})…`,
+      noticeTone: "info",
+    });
+    try {
+      const res = await fetch("/api/script/generate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, engine }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Draft generation failed");
+      set((state) => ({
+        isBusyAction: false,
+        undoStack: [
+          ...state.undoStack.slice(-(HISTORY_LIMIT - 1)),
+          { kind: "script", scriptDraft: state.scriptDraft, label: "AI Draft" },
+        ],
+        redoStack: [],
+        scriptDraft: String(json.script || ""),
+        scriptApproved: false,
+        autosaveStatus: "saved",
+        lastActionNotice: `Generated draft via ${json.engine} (zero hallucination rule enforced).`,
+        noticeTone: "success",
+      }));
+    } catch (err) {
+      set({
+        isBusyAction: false,
+        lastActionNotice: `Script generation failed: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+    }
+  },
+
+  approveScriptLive: async (id, script) => {
+    try {
+      const res = await fetch("/api/script/approve", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, script }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Approval save failed");
+      await get().hydrateFromVault(true);
+      set({
+        scriptApproved: true,
+        scriptApprovedAt: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        lastActionNotice: `Approval saved to SQLite (${json.approval_id}). Hadith locked.`,
+        noticeTone: "success",
+      });
+    } catch (err) {
+      set({
+        lastActionNotice: `Approval error: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+    }
+  },
+
+  runOneClickReel: async (id, forceVoice = false) => {
+    set({
+      isBusyAction: true,
+      renderProgress: {
+        active: true,
+        pct: 3,
+        stage: "Starting",
+        detail: `Preparing Hadith ${id}…`,
+        elapsed_sec: 0,
+      },
       lastActionNotice: null,
     });
     const poll = window.setInterval(async () => {
@@ -450,37 +717,121 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       } catch {
         // ignore transient poll error
       }
-    }, 650);
+    }, 700);
 
     try {
       const res = await fetch("/api/automation/one-click-reel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id }),
+        body: JSON.stringify({ id, forceVoice }),
       });
-      const text = await res.text();
-      let json: Record<string, unknown>;
-      try {
-        json = JSON.parse(text);
-      } catch {
-        throw new Error(`Invalid server response: ${text.slice(0, 140)}`);
-      }
-      if (!res.ok) throw new Error(String(json.error || "Automation failed"));
-      await get().hydrateFromVault();
+      const json = await res.json();
+      if (!res.ok) throw new Error(String(json.error || "Render failed"));
+      await get().hydrateFromVault(true);
       set({
         isBusyAction: false,
-        renderProgress: { active: false, pct: 100, stage: "Complete", detail: `${String(json.mp4_mb)} MB · ${String(json.duration_sec)}s ready`, elapsed_sec: Number(json.elapsed_sec || 0) },
+        renderProgress: {
+          active: false,
+          pct: 100,
+          stage: "Complete",
+          detail: `${json.mp4_mb} MB · ${json.duration_sec}s ready`,
+          elapsed_sec: Number(json.elapsed_sec || 0),
+        },
         activeRoute: "queue",
-        lastActionNotice: `Reel rendered cleanly! ${String(json.job_id)} (${String(json.duration_sec)}s, ${String(json.mp4_mb)} MB).`,
+        lastActionNotice: `Rendered ${json.job_id} (${json.duration_sec}s, ${json.mp4_mb} MB).`,
+        noticeTone: "success",
       });
     } catch (err) {
       set({
         isBusyAction: false,
         renderProgress: null,
-        lastActionNotice: `Automation error: ${String(err)}`,
+        lastActionNotice: `Render error: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
       });
     } finally {
       window.clearInterval(poll);
+    }
+  },
+
+  saveVoiceProfileLive: async (profile) => {
+    try {
+      const res = await fetch("/api/voice/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(profile),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to save voice profile");
+      await get().hydrateFromVault(true);
+      set({
+        voiceProfile: profile,
+        lastActionNotice: `Saved Voice Profile "${profile.display_name}" to SQLite.`,
+        noticeTone: "success",
+      });
+    } catch (err) {
+      set({
+        lastActionNotice: `Voice save failed: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+    }
+  },
+
+  createPublishDraft: async (jobId, platform) => {
+    try {
+      const res = await fetch("/api/publish/draft", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId, platform }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Bundle creation failed");
+      await get().hydrateFromVault(true);
+      set({
+        lastActionNotice: String(json.message || "Draft publish bundle created."),
+        noticeTone: "success",
+      });
+    } catch (err) {
+      set({
+        lastActionNotice: `Publish draft error: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+    }
+  },
+
+  deleteExportLive: async (jobId) => {
+    try {
+      const res = await fetch("/api/exports/delete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Delete export failed");
+      await get().hydrateFromVault(true);
+      set({ lastActionNotice: `Removed export ${jobId}.`, noticeTone: "info" });
+    } catch (err) {
+      set({
+        lastActionNotice: `Delete export error: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+    }
+  },
+
+  openVaultPath: async (relPath) => {
+    try {
+      const res = await fetch("/api/system/open", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ path: relPath }),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Could not reveal path");
+      set({ lastActionNotice: `Revealed in Finder: ${relPath}`, noticeTone: "info" });
+    } catch (err) {
+      set({
+        lastActionNotice: `Finder open failed: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
     }
   },
 
@@ -488,106 +839,28 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   setMobileNavOpen: (open) => set({ mobileNavOpen: open }),
   setTheme: (theme) => {
     applyThemeToDom(theme);
-    set({
-      theme,
-      lastActionNotice:
-        theme === "light"
-          ? "Switched to Sweet Light theme (Warm Alabaster Pearl & Honey-Gold)."
-          : "Switched to Studio Dark theme (Obsidian & Antique Gold).",
-    });
+    set({ theme });
   },
   toggleTheme: () =>
     set((state) => {
       const next: StudioTheme = state.theme === "light" ? "dark" : "light";
       applyThemeToDom(next);
-      return {
-        theme: next,
-        lastActionNotice:
-          next === "light"
-            ? "Sweet Light theme enabled."
-            : "Studio Dark theme enabled.",
-      };
+      return { theme: next };
     }),
   setLocale: (locale) => {
     applyLocaleToDom(locale);
-    set((state) => ({
-      settings: { ...state.settings, locale },
-      lastActionNotice:
-        locale === "bn"
-          ? "ইউআই ভাষা বাংলায় পরিবর্তিত হয়েছে (হাদিস/স্ক্রিপ্ট সর্বদা বাংলা ও আরবি)।"
-          : "UI language switched to English (Hadith & Script stay native Bangla/Arabic).",
-    }));
+    set((state) => ({ settings: { ...state.settings, locale } }));
   },
   toggleLocale: () =>
     set((state) => {
       const next: UiLocale = state.settings.locale === "en" ? "bn" : "en";
       applyLocaleToDom(next);
-      return {
-        settings: { ...state.settings, locale: next },
-        lastActionNotice:
-          next === "bn"
-            ? "ইউআই ভাষা বাংলায় পরিবর্তিত হয়েছে।"
-            : "UI language switched to English.",
-      };
+      return { settings: { ...state.settings, locale: next } };
     }),
-  setNotice: (message) => set({ lastActionNotice: message }),
-
-  addBook: (book) =>
-    set((state) => ({
-      books: [book, ...state.books],
-      lastActionNotice: `Queued PDF "${book.file_name}" (${book.pdf_mode}) in Book Library.`,
-    })),
-
+  setNotice: (message, tone = "info") => set({ lastActionNotice: message, noticeTone: tone }),
   setSelectedHadithId: (id) => set({ selectedHadithId: id }),
 
-  addDailyPlanItem: () =>
-    set((state) => {
-      const moodCycle: FilmTimeline["visual_dna_mood"][] = [
-        "fajr_blue_gold",
-        "maghrib_amber",
-        "night_emerald",
-      ];
-      const nextMood = moodCycle[state.plannerQueue.length % moodCycle.length];
-      const nextIndex = state.plannerQueue.length + 1;
-      const newItem: PlannerQueueItem = {
-        id: `plan-${String(nextIndex).padStart(2, "0")}-${Date.now()}`,
-        hadith_id: state.hadiths[nextIndex % state.hadiths.length].id,
-        hadith_number: state.hadiths[nextIndex % state.hadiths.length].hadith_number,
-        book_name_bn: state.hadiths[nextIndex % state.hadiths.length].book_name_bn,
-        grade: state.hadiths[nextIndex % state.hadiths.length].grade,
-        grade_source: state.hadiths[nextIndex % state.hadiths.length].grade_source,
-        hijri_slot: "Jumada al-Thani 1448 · Queued",
-        occasion_tag: nextIndex % 2 === 0 ? "Fajr Reflection" : "Daily Reminder",
-        topic_bn: "নতুন দৈনিক হাদিস স্লট (ডেমো পরিকল্পনা)",
-        suggested_mood: nextMood,
-        similarity_check: {
-          sha256_match: false,
-          simhash_distance: 26,
-          bge_m3_cosine: 0.24,
-        },
-        scheduled_date: "2027-01-02",
-        status: "READY",
-      };
-      return {
-        plannerQueue: [newItem, ...state.plannerQueue],
-        activeRoute: "planner",
-        lastActionNotice: `Added new slot to Daily Planner with Visual DNA mood rotation (${nextMood}).`,
-      };
-    }),
-
-  promotePlannerItem: (id) =>
-    set((state) => {
-      const target = state.plannerQueue.find((p) => p.id === id);
-      if (!target) return state;
-      return {
-        selectedHadithId: target.hadith_id,
-        visualMood: target.suggested_mood,
-        activeRoute: "script_review",
-        lastActionNotice: `Loaded ${target.hadith_number} into Script Approval Studio.`,
-      };
-    }),
-
-  updateScriptDraft: (text, label = "Edit script draft") =>
+  updateScriptDraft: (text, label = "Edit script") =>
     set((state) => ({
       undoStack: [
         ...state.undoStack.slice(-(HISTORY_LIMIT - 1)),
@@ -598,166 +871,118 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       scriptApproved: false,
       autosaveStatus: "saving",
     })),
-
   setAutosaveStatus: (status) => set({ autosaveStatus: status }),
-
-  approveScript: () =>
-    set((state) => ({
-      scriptApproved: true,
-      scriptApprovedAt: new Date().toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
-      lastActionNotice: `Script approved and locked to ${state.selectedHadithId} snapshot hash.`,
-    })),
-
-  regenerateScriptDraft: () =>
-    set((state) => {
-      const variant = `${DEFAULT_SCRIPT_DRAFT}\n\n[পুনঃখসড়া নোট — ${new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}: সহজ আলিম ভঙ্গিতে সংক্ষিপ্ত করা হয়েছে।]`;
-      return {
-        undoStack: [
-          ...state.undoStack.slice(-(HISTORY_LIMIT - 1)),
-          { kind: "script", scriptDraft: state.scriptDraft, label: "Regenerate script" },
-        ],
-        redoStack: [],
-        scriptDraft: variant,
-        scriptApproved: false,
-        lastActionNotice: "Generated fresh easy Alim Bangla draft (Undo available via Cmd/Ctrl+Z).",
-      };
-    }),
 
   undo: () =>
     set((state) => {
-      if (state.undoStack.length === 0) {
-        return { lastActionNotice: "Nothing to undo." };
-      }
+      if (state.undoStack.length === 0) return state;
       const entry = state.undoStack[state.undoStack.length - 1];
-      const nextUndo = state.undoStack.slice(0, -1);
-      if (entry.kind === "script" && typeof entry.scriptDraft === "string") {
-        const snapshot: CommandSnapshot = {
-          kind: "script",
-          scriptDraft: state.scriptDraft,
-          label: entry.label,
-        };
-        return {
-          scriptDraft: entry.scriptDraft,
-          undoStack: nextUndo,
-          redoStack: [...state.redoStack, snapshot].slice(-HISTORY_LIMIT),
-          lastActionNotice: `Undo: ${entry.label}`,
-        };
-      }
-      if (entry.kind === "settings" && entry.settings) {
-        const snapshot: CommandSnapshot = {
-          kind: "settings",
-          settings: state.settings,
-          label: entry.label,
-        };
-        return {
-          settings: entry.settings,
-          undoStack: nextUndo,
-          redoStack: [...state.redoStack, snapshot].slice(-HISTORY_LIMIT),
-          lastActionNotice: `Undo: ${entry.label}`,
-        };
-      }
-      return state;
+      return {
+        scriptDraft: entry.scriptDraft,
+        undoStack: state.undoStack.slice(0, -1),
+        redoStack: [
+          ...state.redoStack,
+          { kind: "script" as const, scriptDraft: state.scriptDraft, label: entry.label },
+        ].slice(-HISTORY_LIMIT),
+        lastActionNotice: `Undo: ${entry.label}`,
+        noticeTone: "info",
+      };
     }),
-
   redo: () =>
     set((state) => {
-      if (state.redoStack.length === 0) {
-        return { lastActionNotice: "Nothing to redo." };
-      }
+      if (state.redoStack.length === 0) return state;
       const entry = state.redoStack[state.redoStack.length - 1];
-      const nextRedo = state.redoStack.slice(0, -1);
-      if (entry.kind === "script" && typeof entry.scriptDraft === "string") {
-        const snapshot: CommandSnapshot = {
-          kind: "script",
-          scriptDraft: state.scriptDraft,
-          label: entry.label,
-        };
-        return {
-          scriptDraft: entry.scriptDraft,
-          redoStack: nextRedo,
-          undoStack: [...state.undoStack, snapshot].slice(-HISTORY_LIMIT),
-          lastActionNotice: `Redo: ${entry.label}`,
-        };
-      }
-      if (entry.kind === "settings" && entry.settings) {
-        const snapshot: CommandSnapshot = {
-          kind: "settings",
-          settings: state.settings,
-          label: entry.label,
-        };
-        return {
-          settings: entry.settings,
-          redoStack: nextRedo,
-          undoStack: [...state.undoStack, snapshot].slice(-HISTORY_LIMIT),
-          lastActionNotice: `Redo: ${entry.label}`,
-        };
-      }
-      return state;
+      return {
+        scriptDraft: entry.scriptDraft,
+        redoStack: state.redoStack.slice(0, -1),
+        undoStack: [
+          ...state.undoStack,
+          { kind: "script" as const, scriptDraft: state.scriptDraft, label: entry.label },
+        ].slice(-HISTORY_LIMIT),
+        lastActionNotice: `Redo: ${entry.label}`,
+        noticeTone: "info",
+      };
     }),
-
-  forceSaveNotice: () =>
+  forceSaveNotice: () => {
     set({
       autosaveStatus: "saved",
-      lastActionNotice: "Local snapshot saved (SQLite persistence wired in Rust Tauri core).",
-    }),
+      lastActionNotice: "Snapshot synced locally.",
+      noticeTone: "success",
+    });
+  },
 
   selectVoicePreset: (profileId) =>
     set(() => {
       const preset =
         INITIAL_VOICE_PRESETS.find((p) => p.profile_id === profileId) ??
         INITIAL_VOICE_PRESETS[0];
-      return {
-        voiceProfile: { ...preset },
-        lastActionNotice: `Loaded Voice Profile preset: ${preset.display_name} (${preset.model_id}).`,
-      };
+      return { voiceProfile: { ...preset } };
     }),
-
   updateVoiceProfile: (patch) =>
-    set((state) => ({
-      voiceProfile: { ...state.voiceProfile, ...patch },
-    })),
+    set((state) => ({ voiceProfile: { ...state.voiceProfile, ...patch } })),
 
-  addLexiconEntry: (entry) => {
+  addLexiconEntry: async (entry) => {
     set((state) => ({
       lexicon: [entry, ...state.lexicon.filter((i) => i.source !== entry.source)],
-      lastActionNotice: `Saving lexicon rule: ${entry.source} → ${entry.spoken_bn}`,
     }));
-    void fetch("/api/lexicon/save", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(entry),
-    })
-      .then((r) => (r.ok ? set({ lastActionNotice: `Saved lexicon rule to SQLite: ${entry.source} → ${entry.spoken_bn}` }) : Promise.reject(new Error(`HTTP ${r.status}`))))
-      .catch(() => {});
+    try {
+      const res = await fetch("/api/lexicon/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(entry),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      set({
+        lastActionNotice: `Saved lexicon rule: ${entry.source} → ${entry.spoken_bn}`,
+        noticeTone: "success",
+      });
+    } catch (err) {
+      set({
+        lastActionNotice: `Lexicon save failed: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+    }
   },
-
-  updateLexiconEntry: (index, entry) => {
+  updateLexiconEntryLocal: (index, entry) =>
     set((state) => ({
       lexicon: state.lexicon.map((item, i) => (i === index ? entry : item)),
-      lastActionNotice: `Saved pronunciation rule #${index + 1}.`,
-    }));
-    void fetch("/api/lexicon/save", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(entry),
-    }).catch(() => {});
+    })),
+  commitLexiconEntry: async (entry) => {
+    try {
+      const res = await fetch("/api/lexicon/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(entry),
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      set({
+        lastActionNotice: `Updated rule: ${entry.source}`,
+        noticeTone: "success",
+      });
+    } catch (err) {
+      set({
+        lastActionNotice: `Rule update failed: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+    }
   },
-
-  deleteLexiconEntry: (index) => {
+  deleteLexiconEntry: async (index) => {
     const target = get().lexicon[index];
-    set((state) => ({
-      lexicon: state.lexicon.filter((_, i) => i !== index),
-      lastActionNotice: `Removed lexicon rule${target ? `: ${target.source}` : ""}.`,
-    }));
-    if (target) {
-      void fetch("/api/lexicon/delete", {
+    set((state) => ({ lexicon: state.lexicon.filter((_, i) => i !== index) }));
+    if (!target) return;
+    try {
+      const res = await fetch("/api/lexicon/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source: target.source }),
-      }).catch(() => {});
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      set({ lastActionNotice: `Deleted rule: ${target.source}`, noticeTone: "info" });
+    } catch (err) {
+      set({
+        lastActionNotice: `Delete failed: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
     }
   },
 
@@ -770,159 +995,133 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         visualMood: found.default_mood,
         cameraPreset: found.default_camera,
         sceneSeed: found.default_seed,
-        lastActionNotice: `Selected symbolic scene: ${found.title_en} (seed ${found.default_seed}).`,
       };
     }),
-
   setVisualMood: (mood) => set({ visualMood: mood }),
   setSceneSeed: (seed) => set({ sceneSeed: Math.max(0, Math.min(999999, Math.round(seed) || 0)) }),
   setCameraPreset: (preset) => set({ cameraPreset: preset }),
   setIsPlaying: (playing) => set({ isPlaying: playing }),
   togglePlaying: () => set((state) => ({ isPlaying: !state.isPlaying })),
   setPlayheadSec: (sec) =>
-    set((state) => ({
-      playheadSec: Math.max(0, Math.min(state.durationSec, sec)),
-    })),
+    set((state) => ({ playheadSec: Math.max(0, Math.min(state.durationSec, sec)) })),
 
-  updateSubtitleText: (id, text_bn) =>
-    set((state) => ({
-      subtitles: state.subtitles.map((cue) =>
-        cue.id === id ? { ...cue, text_bn } : cue
-      ),
-      autosaveStatus: "saved",
-    })),
-
-  setSelectedQaAssetTab: (tab) => set({ selectedQaAssetTab: tab }),
-
-  dispatchPublisherBridge: () =>
-    set({
-      lastActionNotice:
-        "Idempotent publish bundle dispatched to bridge (SHA-256 idempotency_key prevents double-posting).",
-    }),
-
-  enqueueRenderJob: () =>
-    set((state) => ({
-      jobs: [
-        {
-          schema_version: "1.0.0",
-          job_id: `job-local-${state.jobs.length + 1}`,
-          hadith_id: state.selectedHadithId,
-          stage: "render",
-          status: "PENDING",
-          stage_hash: Math.random().toString(16).slice(2, 18),
-          upstream_hashes: { script: "locked", voice: "cached" },
-          resumable_checkpoint: "queued_single_heavy_mutex",
-          eta_seconds: 85,
-          peak_ram_mb: 0,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
-        ...state.jobs,
-      ],
-      lastActionNotice: "Enqueued render job behind Single Heavy-Job Mutex.",
-    })),
-
-  toggleModelPlaceholder: (modelId) =>
-    set((state) => ({
-      models: state.models.map((m) =>
-        m.id === modelId ? { ...m, installed: !m.installed } : m
-      ),
-      lastActionNotice: `Model Manager updated status for ${modelId} (SHA-256 verified post-download in production).`,
-    })),
-
-  cleanCachePlaceholder: () => {
-    void (async () => {
-      try {
-        const res = await fetch("/api/system/clean-cache", { method: "POST" });
-        if (res.ok) {
-          const data = await res.json();
-          set((state) => ({
-            metrics: data.metrics ? { ...state.metrics, ...data.metrics } : state.metrics,
-            lastActionNotice: String(data.message || "Tier-2 cache cleaned."),
-          }));
-          return;
-        }
-      } catch {
-        // Fallback to Tauri desktop IPC
-      }
-      try {
-        const res = await invokeCleanCache();
-        const fresh = await fetchSystemMetrics();
+  cleanCacheNow: async () => {
+    try {
+      const res = await fetch("/api/system/clean-cache", { method: "POST" });
+      if (res.ok) {
+        const data = await res.json();
         set((state) => ({
-          metrics: fresh ? { ...state.metrics, ...fresh } : state.metrics,
-          lastActionNotice: res.message,
+          metrics: data.metrics ? { ...state.metrics, ...data.metrics } : state.metrics,
+          lastActionNotice: String(data.message || "Tier-2 cache cleaned."),
+          noticeTone: "success",
         }));
-      } catch (err) {
-        set({ lastActionNotice: `Cache clean failed: ${String(err)}` });
+        return;
       }
-    })();
+    } catch {
+      // Tauri fallback
+    }
+    try {
+      const res = await invokeCleanCache();
+      const fresh = await fetchSystemMetrics();
+      set((state) => ({
+        metrics: fresh ? { ...state.metrics, ...fresh } : state.metrics,
+        lastActionNotice: res.message,
+        noticeTone: res.ok ? "success" : "info",
+      }));
+    } catch (err) {
+      set({ lastActionNotice: `Cache clean failed: ${String(err)}`, noticeTone: "error" });
+    }
   },
 
-  freeAiRamPlaceholder: () => {
-    void (async () => {
-      try {
-        const res = await fetch("/api/system/free-ram", { method: "POST" });
-        if (res.ok) {
-          const data = await res.json();
-          set((state) => ({
-            metrics: data.metrics ? { ...state.metrics, ...data.metrics } : { ...state.metrics, ollama_loaded: false },
-            lastActionNotice: String(data.message || "Released AI RAM."),
-          }));
-          return;
-        }
-      } catch (err) {
-        set({ lastActionNotice: `Free RAM failed: ${String(err)}` });
-      }
-    })();
+  freeAiRamNow: async () => {
+    try {
+      const res = await fetch("/api/system/free-ram", { method: "POST" });
+      const data = await res.json();
+      set((state) => ({
+        metrics: data.metrics
+          ? { ...state.metrics, ...data.metrics }
+          : { ...state.metrics, ollama_loaded: false },
+        lastActionNotice: String(data.message || "AI RAM released."),
+        noticeTone: "success",
+      }));
+    } catch (err) {
+      set({ lastActionNotice: `Free RAM failed: ${String(err)}`, noticeTone: "error" });
+    }
   },
 
-  triggerSqliteBackup: () => {
-    void (async () => {
-      try {
-        const res = await fetch("/api/system/backup-db", { method: "POST" });
-        if (res.ok) {
-          const data = await res.json();
-          set({ lastActionNotice: String(data.message || "SQLite backup verified.") });
-          return;
-        }
-      } catch {
-        // Fallback to Tauri desktop IPC
+  triggerSqliteBackup: async () => {
+    try {
+      const res = await fetch("/api/system/backup-db", { method: "POST" });
+      if (res.ok) {
+        const data = await res.json();
+        await get().hydrateFromVault(true);
+        set({
+          lastActionNotice: String(data.message || "SQLite backup verified."),
+          noticeTone: data.ok ? "success" : "error",
+        });
+        return;
       }
-      try {
-        const res = await invokeBackupDatabase();
-        set({ lastActionNotice: res.message });
-      } catch (err) {
-        set({ lastActionNotice: `Backup failed: ${String(err)}` });
-      }
-    })();
+    } catch {
+      // Tauri fallback
+    }
+    try {
+      const res = await invokeBackupDatabase();
+      set({
+        lastActionNotice: res.message,
+        noticeTone: res.ok ? "success" : "error",
+      });
+    } catch (err) {
+      set({ lastActionNotice: `Backup failed: ${String(err)}`, noticeTone: "error" });
+    }
   },
 
-  updateSettings: (patch) =>
+  updateSettingsLocal: (patch) =>
     set((state) => {
-      if (patch.locale) {
-        applyLocaleToDom(patch.locale);
-      }
-      const next = { ...state.settings, ...patch };
-      const entries = Object.keys(patch).length > 0 ? Object.entries(patch) : Object.entries(next);
-      const secretKeys = new Set(["geminiApiKey", "elevenlabsApiKey", "telegramBotToken"]);
-      for (const [k, v] of entries) {
-        if (v !== undefined && !secretKeys.has(k)) {
-          void invokeSaveSetting(k, String(v));
-          void fetch("/api/settings/save", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ key: k, value: String(v) }),
-          }).catch(() => {});
-        }
-      }
-      return {
-        undoStack: [
-          ...state.undoStack.slice(-(HISTORY_LIMIT - 1)),
-          { kind: "settings", settings: state.settings, label: "Update settings" },
-        ],
-        redoStack: [],
-        settings: next,
-        lastActionNotice: "Local settings saved to SQLite app_settings (secrets remain in .env.local only).",
-      };
+      if (patch.locale) applyLocaleToDom(patch.locale);
+      return { settings: { ...state.settings, ...patch } };
     }),
+
+  saveSettingsToDb: async (overrides) => {
+    const next = { ...get().settings, ...(overrides || {}) };
+    if (overrides) {
+      set({ settings: next });
+      if (overrides.locale) applyLocaleToDom(overrides.locale);
+    }
+    const persistKeys: Array<keyof StudioSettings> = [
+      "locale",
+      "externalSsdPath",
+      "ollamaBaseUrl",
+      "ollamaModel",
+      "embeddingModel",
+      "publisherMode",
+      "publisherWebhookUrl",
+      "publisherCliCmd",
+      "telegramChatId",
+      "launchdEnabled",
+      "launchdTime",
+      "launchdDailyCount",
+      "defaultVoiceTier",
+    ];
+    try {
+      for (const k of persistKeys) {
+        const val = String(next[k]);
+        void invokeSaveSetting(k, val);
+        const res = await fetch("/api/settings/save", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ key: k, value: val }),
+        });
+        if (!res.ok) throw new Error(`Failed saving ${k}`);
+      }
+      set({
+        lastActionNotice: "Settings saved to SQLite app_settings.",
+        noticeTone: "success",
+      });
+    } catch (err) {
+      set({
+        lastActionNotice: `Settings save error: ${err instanceof Error ? err.message : String(err)}`,
+        noticeTone: "error",
+      });
+    }
+  },
 }));

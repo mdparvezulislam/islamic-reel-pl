@@ -31,7 +31,7 @@ from typing import Any
 
 import build_synced_audio
 
-REPO = pathlib.Path("/Users/parvez/CODE/islamic-reel-pl")
+REPO = pathlib.Path(__file__).resolve().parents[2]
 SCENES_DIR = REPO / "assets-core/scenes"
 FONTS_DIR = REPO / "assets-core/fonts"
 DATA_DIR = pathlib.Path.home() / "Library/Application Support/com.projuktilabs.islamic-reel-pl"
@@ -715,7 +715,7 @@ def run_render(hadith_id: str = "rs-১১", emit_stdout: bool = True, force_voi
                 "--fps", str(fps),
                 "--width", "1080",
                 "--height", "1920",
-                "--bitrate", "11M",
+                "--bitrate", "7M",
                 "--job-id", job_id,
                 "--start-ts", f"{t0:.2f}",
             ],
@@ -727,6 +727,17 @@ def run_render(hadith_id: str = "rs-১১", emit_stdout: bool = True, force_voi
         pipe_res = json.loads(proc.stdout.strip().splitlines()[-1])
     finally:
         stage_html.unlink(missing_ok=True)
+
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-ss", "2.0", "-i", str(out_mp4),
+                "-frames:v", "1", "-q:v", "3", str(out_dir / "poster.jpg"),
+            ],
+            check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+    except Exception:
+        pass
 
     result = {
         "status": "ok",
