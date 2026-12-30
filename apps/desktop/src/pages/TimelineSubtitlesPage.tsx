@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Clapperboard, Download, Film, Loader2, Save } from "lucide-react";
 import { useStudioStore, type TimelineBeat } from "../stores/studioStore";
+import { apiUrl } from "../lib/apiBase";
 import { ReferenceBadge } from "../components/ReferenceBadge";
 import { EmptyState, Pill, SectionTitle, StudioCard } from "../components/StudioUi";
 
@@ -38,10 +39,18 @@ export function TimelineSubtitlesPage() {
   const loadTimeline = async (jobId: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/timeline?jobId=${encodeURIComponent(jobId)}`, { cache: "no-store" });
+      const res = await fetch(apiUrl(`/api/timeline?jobId=${encodeURIComponent(jobId)}`), { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
-        setData(json.ok ? json : null);
+        setData(
+          json.ok
+            ? {
+                ...json,
+                audio_url: json.audio_url ? apiUrl(json.audio_url) : null,
+                mp4_url: json.mp4_url ? apiUrl(json.mp4_url) : null,
+              }
+            : null
+        );
       } else {
         setData(null);
       }
@@ -68,7 +77,7 @@ export function TimelineSubtitlesPage() {
     if (!data) return;
     setSaving(true);
     try {
-      const res = await fetch("/api/timeline/save", {
+      const res = await fetch(apiUrl("/api/timeline/save"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -139,7 +148,7 @@ export function TimelineSubtitlesPage() {
                 </select>
               )}
               <a
-                href={`/api/media/exports/${encodeURIComponent(data.job_id)}/subtitles_bn.srt?download=1`}
+                href={apiUrl(`/api/media/exports/${encodeURIComponent(data.job_id)}/subtitles_bn.srt?download=1`)}
                 className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-medium border border-studio-border bg-studio-surface hover:bg-studio-elevated text-studio-text"
               >
                 <Download className="w-3.5 h-3.5" />

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import { VISUAL_DNA_MOODS, type VisualDnaMood } from "@islamic-reel-pl/three-vfx-engine";
 import { useStudioStore } from "../stores/studioStore";
+import { apiUrl } from "../lib/apiBase";
 import { ReferenceBadge } from "../components/ReferenceBadge";
 import { EmptyState, Pill, SectionTitle, StudioCard } from "../components/StudioUi";
 
@@ -41,7 +42,7 @@ export function DailyPlannerPage() {
   const runScan = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/dedupe/scan", { cache: "no-store" });
+      const res = await fetch(apiUrl("/api/dedupe/scan"), { cache: "no-store" });
       if (res.ok) setReport(await res.json());
     } catch {
       // ignore offline mode

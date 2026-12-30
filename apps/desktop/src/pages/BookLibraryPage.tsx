@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { PdfMode } from "../data/demoData";
 import { useStudioStore } from "../stores/studioStore";
+import { apiUrl } from "../lib/apiBase";
 import { EmptyState, Pill, SectionTitle, StudioCard } from "../components/StudioUi";
 
 const PDF_MODE_LABELS: Record<PdfMode, { label: string; tone: "verified" | "warning" | "rose" }> = {
@@ -326,7 +327,7 @@ export function BookLibraryPage() {
             </div>
             <div className="flex-1 overflow-auto p-4 bg-studio-elevated flex justify-center">
               <img
-                src={`/api/pdf-page?file=${encodeURIComponent(previewBook.file)}&page=${previewPage}`}
+                src={apiUrl(`/api/pdf-page?file=${encodeURIComponent(previewBook.file)}&page=${previewPage}`)}
                 alt={`PDF page ${previewPage}`}
                 className="max-w-full h-auto rounded border border-studio-border bg-white"
               />

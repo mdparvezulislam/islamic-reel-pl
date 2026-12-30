@@ -5,6 +5,7 @@ mod ai_router;
 mod db;
 mod dedupe;
 mod janitor;
+mod local_api;
 mod pipeline;
 mod planner;
 mod publisher_bridge;
@@ -22,7 +23,13 @@ struct AppState {
     data_dir: PathBuf,
     cache_dir: PathBuf,
     db_path: PathBuf,
+    local_api_url: String,
     scheduler: queue::HeavyJobScheduler,
+}
+
+#[tauri::command]
+fn get_local_api_url(state: State<'_, AppState>) -> String {
+    state.local_api_url.clone()
 }
 
 fn redact_err(err: impl std::fmt::Display) -> String {
@@ -211,16 +218,28 @@ fn main() {
         let _ = queue::recover_expired_leases(&conn, chrono::Utc::now().timestamp());
     }
 
+    let repo_root = local_api::LocalApiContext::resolve_repo_root();
+    let api_ctx = local_api::LocalApiContext {
+        repo_root,
+        data_dir: data_dir.clone(),
+        cache_dir: cache_dir.clone(),
+        active_job: std::sync::Arc::new(std::sync::Mutex::new(None)),
+    };
+    let local_api_url = tauri::async_runtime::block_on(local_api::start_local_api(api_ctx))
+        .unwrap_or_else(|_| "http://127.0.0.1:14210".to_string());
+
     let state = AppState {
         data_dir,
         cache_dir,
         db_path,
+        local_api_url,
         scheduler: queue::HeavyJobScheduler::new(),
     };
 
     tauri::Builder::default()
         .manage(state)
         .invoke_handler(tauri::generate_handler![
+            get_local_api_url,
             get_system_metrics,
             clean_cache,
             backup_database,

@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useStudioStore } from "../stores/studioStore";
+import { apiUrl } from "../lib/apiBase";
 import { PosterVideo } from "../components/PosterVideo";
 import { EmptyState, Pill, SectionTitle, StudioCard, formatBytes } from "../components/StudioUi";
 
@@ -53,7 +54,7 @@ export function RenderQueuePage() {
   const handleCheckPublish = async (verifyFb: boolean) => {
     setCheckingFb(true);
     try {
-      const res = await fetch(`/api/publish/check${verifyFb ? "?verifyFb=1" : ""}`, {
+      const res = await fetch(apiUrl(`/api/publish/check${verifyFb ? "?verifyFb=1" : ""}`), {
         cache: "no-store",
       });
       if (res.ok) {

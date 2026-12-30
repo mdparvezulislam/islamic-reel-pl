@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { UI_COPY } from "../i18n/translations";
 import { useStudioStore } from "../stores/studioStore";
+import { apiUrl } from "../lib/apiBase";
 import { ReferenceBadge } from "../components/ReferenceBadge";
 import { EmptyState, Pill, StudioCard } from "../components/StudioUi";
 
@@ -443,7 +444,7 @@ export function HadithVaultPage() {
                     </div>
                   </div>
                   <img
-                    src={`/api/pdf-page?file=${encodeURIComponent(selected.source_pdf_file)}&page=${pdfPageToShow}`}
+                    src={apiUrl(`/api/pdf-page?file=${encodeURIComponent(selected.source_pdf_file)}&page=${pdfPageToShow}`)}
                     alt={`Scanned PDF page ${pdfPageToShow}`}
                     className="w-full max-h-[560px] object-contain bg-white"
                   />

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, RefreshCw, ShieldCheck } from "lucide-react";
 import type { LiveModelRow } from "../stores/studioStore";
+import { apiUrl } from "../lib/apiBase";
 import { Pill, SectionTitle, StudioCard, formatBytes } from "../components/StudioUi";
 
 export function ModelManagerPage() {
@@ -11,7 +12,7 @@ export function ModelManagerPage() {
   const loadModels = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/models/status", { cache: "no-store" });
+      const res = await fetch(apiUrl("/api/models/status"), { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
         setModels(json.models || []);
