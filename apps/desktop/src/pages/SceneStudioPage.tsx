@@ -50,7 +50,7 @@ export function SceneStudioPage() {
         <StudioCard className="xl:col-span-7 space-y-4">
           <SectionTitle
             title="Live Cinema Plate & HUD Preview"
-            subtitle="Uses your real scene plates from assets-core/scenes/. Arabic & Bangla render cleanly in HTML/CSS overlay."
+            subtitle={`Permanent Vault: ${scenePlates.length} photorealistic 9:16 plates (library/scene_plates/) + 20 live natural SVG overlays + 36 animated icons.`}
             action={
               <div className="flex items-center gap-1.5">
                 {(["9:16", "16:9"] as const).map((ratio) => (
@@ -138,7 +138,7 @@ export function SceneStudioPage() {
 
           {/* Scene Plate Strip */}
           {scenePlates.length > 0 && (
-            <div className="grid grid-cols-4 gap-2 pt-1">
+            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 pt-1 max-h-[300px] overflow-y-auto pr-1">
               {scenePlates.map((plate, i) => (
                 <button
                   key={plate.file}
@@ -147,16 +147,16 @@ export function SceneStudioPage() {
                   className={`rounded-control overflow-hidden border-2 transition-colors text-left ${
                     i === selectedPlateIdx % scenePlates.length
                       ? "border-studio-accent"
-                      : "border-transparent opacity-80 hover:opacity-100"
+                      : "border-transparent opacity-85 hover:opacity-100"
                   }`}
                 >
                   <img
                     src={plate.url}
-                    alt={plate.file}
+                    alt={plate.title_en || plate.file}
                     className="w-full aspect-[4/3] object-cover block"
                   />
-                  <span className="block px-1.5 py-1 text-[10px] font-mono text-studio-muted truncate bg-studio-elevated">
-                    {plate.file}
+                  <span className="block px-1.5 py-1 text-[9px] font-mono text-studio-muted truncate bg-studio-elevated">
+                    {plate.fx_preset ? `${plate.fx_preset} · ×${plate.use_count ?? 0}` : plate.file}
                   </span>
                 </button>
               ))}

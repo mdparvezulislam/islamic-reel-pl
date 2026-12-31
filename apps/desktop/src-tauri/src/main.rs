@@ -16,8 +16,12 @@ mod security;
 mod tests;
 
 use std::collections::BTreeMap;
+use std::net::TcpStream;
 use std::path::PathBuf;
-use tauri::State;
+use std::process::{Child, Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use tauri::{RunEvent, State};
 
 struct AppState {
     data_dir: PathBuf,
@@ -25,6 +29,55 @@ struct AppState {
     db_path: PathBuf,
     local_api_url: String,
     scheduler: queue::HeavyJobScheduler,
+}
+
+fn ensure_ollama_if_installed() -> Option<Child> {
+    // Only start Ollama if nothing is already listening on 127.0.0.1:11434
+    if TcpStream::connect_timeout(
+        &"127.0.0.1:11434".parse().ok()?,
+        Duration::from_millis(200),
+    )
+    .is_ok()
+    {
+        return None;
+    }
+    let candidates = ["/opt/homebrew/bin/ollama", "/usr/local/bin/ollama", "ollama"];
+    for bin in candidates {
+        if bin.starts_with('/') && !std::path::Path::new(bin).exists() {
+            continue;
+        }
+        if let Ok(child) = Command::new(bin)
+            .arg("serve")
+            .env("OLLAMA_KEEP_ALIVE", "0s")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            return Some(child);
+        }
+    }
+    None
+}
+
+fn cleanup_on_exit(ollama_child: &Arc<Mutex<Option<Child>>>, cache_dir: &PathBuf) {
+    if let Ok(mut guard) = ollama_child.lock() {
+        if let Some(mut child) = guard.take() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+    // Reset stale active flag so next launch starts clean
+    let prog = cache_dir.join("job_progress.json");
+    if let Ok(raw) = std::fs::read_to_string(&prog) {
+        if let Ok(mut v) = serde_json::from_str::<serde_json::Value>(&raw) {
+            if v.get("active").and_then(|x| x.as_bool()).unwrap_or(false) {
+                v["active"] = serde_json::json!(false);
+                v["stage"] = serde_json::json!("Stopped");
+                v["detail"] = serde_json::json!("App closed cleanly");
+                let _ = std::fs::write(&prog, v.to_string());
+            }
+        }
+    }
 }
 
 #[tauri::command]
@@ -228,6 +281,11 @@ fn main() {
     let local_api_url = tauri::async_runtime::block_on(local_api::start_local_api(api_ctx))
         .unwrap_or_else(|_| "http://127.0.0.1:14210".to_string());
 
+    // Auto-start Ollama sidecar on Mac app launch (only if installed & not already running)
+    let ollama_child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(ensure_ollama_if_installed()));
+    let ollama_for_exit = Arc::clone(&ollama_child);
+    let cache_for_exit = cache_dir.clone();
+
     let state = AppState {
         data_dir,
         cache_dir,
@@ -236,7 +294,7 @@ fn main() {
         scheduler: queue::HeavyJobScheduler::new(),
     };
 
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             get_local_api_url,
@@ -257,6 +315,12 @@ fn main() {
             check_stage_invalidation,
             claim_idempotent_publish
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running islamic-reel-pl desktop studio");
+        .build(tauri::generate_context!())
+        .expect("error while building islamic-reel-pl desktop studio");
+
+    app.run(move |_app_handle, event| {
+        if matches!(event, RunEvent::Exit) {
+            cleanup_on_exit(&ollama_for_exit, &cache_for_exit);
+        }
+    });
 }

@@ -131,7 +131,14 @@ export interface BackupItem {
 }
 
 export interface ScenePlateItem {
+  asset_id?: string;
   file: string;
+  title_en?: string;
+  title_bn?: string;
+  mood?: string;
+  fx_preset?: string;
+  use_count?: number;
+  ethics_verified?: boolean;
   url: string;
   size_kb: number;
 }

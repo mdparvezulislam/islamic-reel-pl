@@ -78,6 +78,7 @@ export function RenderQueuePage() {
   const [pubComment, setPubComment] = useState("");
   const [publishing, setPublishing] = useState(false);
   const [pubResults, setPubResults] = useState<PublishResultRow[] | null>(null);
+  const [pubLive, setPubLive] = useState<{ pct: number; stage: string; detail: string; elapsed: number } | null>(null);
 
   const targetHadith =
     hadiths.find((h) => h.id === selectedHadithId) ??
@@ -164,6 +165,23 @@ export function RenderQueuePage() {
     if (!pubTarget) return;
     setPublishing(true);
     setPubResults(null);
+    setPubLive({ pct: 76, stage: "Starting Publish", detail: `Preparing ${pubPlatform} (${pubMode})…`, elapsed: 0 });
+    const poll = window.setInterval(async () => {
+      try {
+        const pr = await fetch(apiUrl("/api/automation/progress"), { cache: "no-store" });
+        if (pr.ok) {
+          const pd = await pr.json();
+          setPubLive({
+            pct: Number(pd.pct || 78),
+            stage: String(pd.stage || "Uploading"),
+            detail: String(pd.detail || ""),
+            elapsed: Number(pd.elapsed_sec || 0),
+          });
+        }
+      } catch {
+        // ignore transient poll glitch
+      }
+    }, 650);
     try {
       const res = await fetch(apiUrl("/api/publish/direct"), {
         method: "POST",
@@ -179,18 +197,26 @@ export function RenderQueuePage() {
       });
       const json = await res.json();
       setPubResults(json.results || []);
+      setPubLive({
+        pct: 100,
+        stage: json.ok ? "Published" : "Finished with warning",
+        detail: `Completed in ${json.elapsed_sec ?? 0}s`,
+        elapsed: Number(json.elapsed_sec || 0),
+      });
       await hydrateFromVault(true);
       setNotice(
         json.ok
           ? pubMode === "live"
-            ? `Published ${pubTarget.job_id} to ${pubPlatform}!`
+            ? `Published ${pubTarget.job_id} to ${pubPlatform} + Telegram!`
             : `Draft staged cleanly for ${pubTarget.job_id} (${pubPlatform}).`
           : `Some publish step returned an error — check modal details.`,
         json.ok ? "success" : "error"
       );
     } catch (err) {
+      setPubLive({ pct: 0, stage: "Publish Error", detail: err instanceof Error ? err.message : String(err), elapsed: 0 });
       setNotice(`Publish failed: ${err instanceof Error ? err.message : String(err)}`, "error");
     } finally {
+      window.clearInterval(poll);
       setPublishing(false);
     }
   };
@@ -712,6 +738,26 @@ export function RenderQueuePage() {
                 />
               </div>
             </div>
+
+            {pubLive && (
+              <div className="space-y-1.5 p-3 rounded-control bg-studio-accent-soft border border-studio-border-strong text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-semibold text-studio-text truncate">
+                    {pubLive.stage}{" "}
+                    <span className="font-normal text-studio-muted">{pubLive.detail}</span>
+                  </span>
+                  <span className="font-mono font-semibold text-studio-accent shrink-0">
+                    {pubLive.pct}% · {pubLive.elapsed.toFixed(1)}s
+                  </span>
+                </div>
+                <div className="h-1.5 w-full rounded-full bg-studio-surface overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-studio-accent transition-all duration-300"
+                    style={{ width: `${Math.max(4, pubLive.pct)}%` }}
+                  />
+                </div>
+              </div>
+            )}
 
             {pubResults && (
               <div className="space-y-1.5 p-3 rounded-control bg-studio-elevated border border-studio-border text-xs">

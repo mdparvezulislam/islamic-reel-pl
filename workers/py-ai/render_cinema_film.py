@@ -173,12 +173,13 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
     z-index: 5;
   }}
   .badge {{
-    display: inline-flex; align-items: center; gap: 12px;
-    padding: 13px 28px; border-radius: 999px;
+    display: inline-flex; align-items: center; gap: 11px;
+    padding: 12px 26px; border-radius: 999px;
+    max-width: 960px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     background: linear-gradient(135deg, rgba(10, 14, 19, 0.84), rgba(6, 9, 13, 0.72));
     border: 1.5px solid rgba(232, 194, 112, 0.74);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 246, 218, 0.22);
-    color: #FBF1D7; font-size: 23px; font-weight: 600; letter-spacing: 0.01em;
+    color: #FBF1D7; font-size: 21px; font-weight: 600; letter-spacing: 0.01em;
     backdrop-filter: blur(10px);
   }}
   .badge .sep {{ opacity: 0.36; color: #E8C270; }}

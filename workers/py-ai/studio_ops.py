@@ -1004,9 +1004,25 @@ def cmd_publish_direct(
     results = []
     now = datetime.now(timezone.utc).isoformat()
     overall_ok = True
+    pub_t0 = time.time()
+    import progress_log
 
-    for plat in targets:
+    progress_log.push_progress(
+        active=True, pct=78, stage="Publishing Started",
+        detail=f"Preparing {', '.join(targets)} ({mode}) · {safe_job}",
+        start_ts=pub_t0, job_id=safe_job, status="active",
+    )
+
+    for tidx, plat in enumerate(targets):
         idem_key = hashlib.sha256(f"{hadith_id}|cinema_v4|{plat}|9x16|{mode}".encode("utf-8")).hexdigest()
+        pct_now = 82 if plat == "facebook" else (90 if plat == "youtube" else 86)
+        eta_label = "~15s left" if plat == "facebook" else "~10s left"
+        progress_log.push_progress(
+            active=True, pct=pct_now,
+            stage=f"Uploading {plat.title()}",
+            detail=f"{'Live upload + Arabic comment' if plat == 'facebook' else 'Resumable upload'} ({eta_label})",
+            start_ts=pub_t0, job_id=safe_job, status="active",
+        )
         try:
             if plat == "facebook":
                 r = social_publisher.publish_facebook_reel(mp4, desc, comment, live=is_live)
@@ -1024,6 +1040,12 @@ def cmd_publish_direct(
                 """,
                 (idem_key, safe_job, plat, status_db, now, now),
             )
+            progress_log.push_progress(
+                active=True, pct=pct_now + 4,
+                stage=f"{plat.title()} Done",
+                detail=f"{r.get('status', 'ok')}" + (f" · {r.get('url')}" if r.get("url") else ""),
+                start_ts=pub_t0, job_id=safe_job, status="ok",
+            )
             results.append({**r, "idempotency_key": idem_key})
         except Exception as exc:
             overall_ok = False
@@ -1037,11 +1059,49 @@ def cmd_publish_direct(
                 """,
                 (idem_key, safe_job, plat, err_msg, now, now),
             )
+            progress_log.push_progress(
+                active=True, pct=pct_now + 3,
+                stage=f"{plat.title()} Failed",
+                detail=err_msg[:180],
+                start_ts=pub_t0, job_id=safe_job, status="error", error_detail=err_msg,
+            )
             results.append({"status": "error", "platform": plat, "error": err_msg, "idempotency_key": idem_key})
+
+    # Automatically deliver to Telegram on every Live publish too (zero double failure!)
+    if is_live and platform in ("facebook", "youtube", "both"):
+        progress_log.push_progress(
+            active=True, pct=96, stage="Sending Telegram",
+            detail="Delivering video + verbatim Arabic reference (~6s left)",
+            start_ts=pub_t0, job_id=safe_job, status="active",
+        )
+        try:
+            import telegram_bridge
+            tg = telegram_bridge.send_export_bundle_to_telegram(safe_job)
+            results.append({"platform": "telegram", "status": "published" if tg.get("ok") else "skipped", "error": tg.get("error")})
+            progress_log.push_progress(
+                active=False, pct=100,
+                stage="Publish Complete" if overall_ok else "Publish Partial",
+                detail=f"Finished {', '.join(targets)} + Telegram in {round(time.time() - pub_t0, 1)}s",
+                start_ts=pub_t0, job_id=safe_job, status="ok" if overall_ok else "warn",
+            )
+        except Exception as tg_exc:
+            results.append({"platform": "telegram", "status": "error", "error": str(tg_exc)[:180]})
+            progress_log.push_progress(
+                active=False, pct=100, stage="Publish Partial",
+                detail=f"Telegram skipped: {str(tg_exc)[:120]}",
+                start_ts=pub_t0, job_id=safe_job, status="warn",
+            )
+    else:
+        progress_log.push_progress(
+            active=False, pct=100,
+            stage="Publish Complete" if overall_ok else "Publish Failed",
+            detail=f"Finished {', '.join(targets)} ({mode}) in {round(time.time() - pub_t0, 1)}s",
+            start_ts=pub_t0, job_id=safe_job, status="ok" if overall_ok else "error",
+        )
 
     conn.commit()
     conn.close()
-    return {"ok": overall_ok, "mode": mode, "results": results}
+    return {"ok": overall_ok, "mode": mode, "results": results, "elapsed_sec": round(time.time() - pub_t0, 1)}
 
 
 def cmd_connect_save(key: str, value: str) -> dict:
@@ -1537,7 +1597,12 @@ def cmd_one_click_reel(hadith_id: str, force_voice: bool = False) -> dict:
         except Exception as exc:
             auto_publish_res = {"ok": False, "error": str(exc)[:200]}
 
-    if auto_tg:
+    # Avoid sending Telegram twice when `cmd_publish_direct` already delivered it on live publish
+    already_sent_tg = bool(
+        auto_publish_res
+        and any(r.get("platform") == "telegram" and r.get("status") == "published" for r in (auto_publish_res.get("results") or []))
+    )
+    if auto_tg and not already_sent_tg:
         try:
             import telegram_bridge
             telegram_res = telegram_bridge.send_export_bundle_to_telegram(job_id)

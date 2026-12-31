@@ -51,13 +51,33 @@ function parseArgs(argv) {
 }
 
 function reportProgress(active, pct, stage, detail, t0Sec, jobId) {
+  let prev = {};
+  try {
+    if (fs.existsSync(PROGRESS_FILE)) {
+      const cur = JSON.parse(fs.readFileSync(PROGRESS_FILE, "utf-8"));
+      if (cur && cur.job_id === jobId) prev = cur;
+    }
+  } catch {}
+  const elapsed = Number((Date.now() / 1000 - t0Sec).toFixed(1));
+  const steps = Array.isArray(prev.steps) ? prev.steps.slice() : [];
+  for (const s of steps) {
+    if (s.status === "active" && s.stage !== stage) s.status = "ok";
+  }
+  const entry = { pct: Math.max(0, Math.min(100, Math.round(pct))), stage, detail, status: active ? "active" : "ok", elapsed_sec: elapsed };
+  if (steps.length > 0 && steps[steps.length - 1].stage === stage && active) {
+    steps[steps.length - 1] = entry;
+  } else {
+    steps.push(entry);
+  }
   const payload = {
+    ...prev,
     active,
     job_id: jobId,
-    pct: Math.max(0, Math.min(100, Math.round(pct))),
+    pct: entry.pct,
     stage,
     detail,
-    elapsed_sec: Number((Date.now() / 1000 - t0Sec).toFixed(1)),
+    steps: steps.slice(-16),
+    elapsed_sec: elapsed,
     updated_at: Date.now() / 1000,
   };
   try {
