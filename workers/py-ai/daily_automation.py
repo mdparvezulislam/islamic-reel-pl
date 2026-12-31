@@ -105,6 +105,10 @@ def read_status() -> dict[str, Any]:
     return base
 
 
+def _job_id_for(hadith_id: str) -> str:
+    return "hadith11_cinema" if hadith_id == "rs-১১" else f"job_{hadith_id}"
+
+
 def _pick_next_hadiths(count: int) -> list[dict[str, Any]]:
     conn = sqlite3.connect(str(DB_PATH))
     conn.row_factory = sqlite3.Row
@@ -127,7 +131,7 @@ def _pick_next_hadiths(count: int) -> list[dict[str, Any]]:
     picked: list[dict[str, Any]] = []
     for r in rows:
         h = dict(r)
-        mp4 = EXPORTS_DIR / f"job_{h['id']}" / "video_9x16.mp4"
+        mp4 = EXPORTS_DIR / _job_id_for(h["id"]) / "video_9x16.mp4"
         if mp4.exists() and mp4.stat().st_size > 200_000:
             continue
         picked.append(h)
@@ -178,7 +182,7 @@ def run_batch(count: int = 10, send_telegram: bool = True, backup_db: bool = Tru
             return state
 
         hid = h["id"]
-        job_id = f"job_{hid}"
+        job_id = _job_id_for(hid)
         state["current_hadith_id"] = hid
         state["current_step"] = f"[{idx}/{len(targets)}] Rendering {hid} ({h['book_name_bn']} #{h['hadith_number']})"
         state["last_message"] = state["current_step"]

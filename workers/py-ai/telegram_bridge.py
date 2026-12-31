@@ -38,7 +38,7 @@ DATA_DIR = pathlib.Path(
 CACHE_DIR = pathlib.Path.home() / "Library/Caches" / APP_BUNDLE_ID
 DB_PATH = DATA_DIR / "vault/hadith_studio.db"
 
-TELEGRAM_MAX_BYTES = 47 * 1024 * 1024  # Safe margin under Bot API 50 MB limit
+TELEGRAM_MAX_BYTES = 18 * 1024 * 1024  # Fast reliable mobile upload; full-res MP4 stays in Vault!
 
 ALLOWED_ENV_KEYS = {
     "META_PAGE_ID",
@@ -270,8 +270,8 @@ def _compress_for_telegram(mp4_path: pathlib.Path) -> pathlib.Path:
         )
     except Exception:
         dur = 50.0
-    target_bits = 38 * 1024 * 1024 * 8
-    video_bps = max(1_200_000, min(5_500_000, int((target_bits / max(10.0, dur)) - 128_000)))
+    target_bits = 14 * 1024 * 1024 * 8
+    video_bps = max(900_000, min(2_400_000, int((target_bits / max(10.0, dur)) - 128_000)))
     cmd = [
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-i", str(mp4_path),
@@ -419,7 +419,7 @@ def send_export_bundle_to_telegram(job_id: str, chat_id: str | None = None) -> d
     if not mp4.exists():
         return {"ok": False, "error": f"Export MP4 not found for {safe_job}"}
 
-    hadith_id = safe_job.removeprefix("job_")
+    hadith_id = "rs-১১" if safe_job == "hadith11_cinema" else safe_job.removeprefix("job_")
     caption_bn = f"🎬 {safe_job} — Ready to Publish (9:16 1080×1920)"
     first_comment = ""
     try:
