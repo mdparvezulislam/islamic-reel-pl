@@ -85,6 +85,22 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.commit()
 
 
+def sanitize_hadith_number(raw: str | None, pnum: int) -> str:
+    """Clean OCR noise (e.g. `৩}}^{৬` -> `৩৬`, `p43` -> `পৃ.43`) before storing in SQLite."""
+    s = re.sub(r"[}{^\[\]`~*|<>\\]", "", str(raw or "")).strip()
+    if not s or re.fullmatch(r"p\d+", s, flags=re.IGNORECASE):
+        return f"পৃ.{pnum}"
+    bn_digits = "০১২৩৪৫৬৭৮৯"
+    m = re.search(r"[০-৯0-9]+", s)
+    if m:
+        num = m.group(0)
+        # Convert ASCII digits to Bangla digits for consistent serial Vault sorting
+        num = num.translate(str.maketrans("0123456789", bn_digits))
+        if len(num) <= 6:
+            return num
+    return f"পৃ.{pnum}"
+
+
 def bn_digits_to_int(raw: str) -> int:
     bn_map = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
     digits = re.findall(r"\d+", (raw or "").translate(bn_map))
@@ -142,10 +158,10 @@ def run_indexer(pdf_file: str, start_page: int | None = None, max_pages: int = 2
     import pymupdf
     from google import genai
     from google.genai import types
+    import gemini_pool
 
     load_env_local()
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not api_key:
+    if not gemini_pool.get_keys():
         raise RuntimeError("GEMINI_API_KEY is missing in .env.local")
 
     safe_name = pathlib.Path(pdf_file).name
@@ -204,7 +220,6 @@ def run_indexer(pdf_file: str, start_page: int | None = None, max_pages: int = 2
     )
     conn.commit()
 
-    client = genai.Client(api_key=api_key)
     processed = 0
     added_total = 0
     skipped_total = 0
@@ -249,22 +264,25 @@ def run_indexer(pdf_file: str, start_page: int | None = None, max_pages: int = 2
 
                 resp = None
                 last_api_err: Exception | None = None
-                for attempt in range(4):
+                for attempt in range(3):
                     try:
-                        resp = client.models.generate_content(
-                            model="gemini-3.5-flash-lite",
-                            contents=[types.Part.from_bytes(data=img_bytes, mime_type="image/png"), prompt],
-                            config=types.GenerateContentConfig(response_mime_type="application/json"),
-                        )
+                        def _call_page(api_key_val: str):
+                            c = genai.Client(api_key=api_key_val)
+                            return c.models.generate_content(
+                                model="gemini-3.5-flash-lite",
+                                contents=[types.Part.from_bytes(data=img_bytes, mime_type="image/png"), prompt],
+                                config=types.GenerateContentConfig(response_mime_type="application/json"),
+                            )
+                        resp = gemini_pool.run_with_rotation(_call_page, label=f"indexer-p{pnum}")
                         break
                     except Exception as api_exc:
                         last_api_err = api_exc
                         msg = str(api_exc)
                         if any(k in msg for k in ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "DEADLINE", "timeout")):
-                            wait_s = [5, 15, 30, 60][attempt]
+                            wait_s = [8, 20, 45][attempt]
                             conn.execute(
                                 "UPDATE book_index_progress SET last_message=?, updated_at=? WHERE pdf_file=?",
-                                (f"Rate limit on page {pnum} — waiting {wait_s}s (retry {attempt+1}/4)", datetime.now(timezone.utc).isoformat(), safe_name),
+                                (f"Rate limit on page {pnum} — waiting {wait_s}s (retry {attempt+1}/3)", datetime.now(timezone.utc).isoformat(), safe_name),
                             )
                             conn.commit()
                             time.sleep(wait_s)
@@ -272,7 +290,15 @@ def run_indexer(pdf_file: str, start_page: int | None = None, max_pages: int = 2
                             raise
                 if resp is None:
                     raise RuntimeError(f"Page {pnum} failed after retries: {last_api_err}")
-                items = json.loads(resp.text)
+                raw_txt = getattr(resp, "text", None) or ""
+                if not raw_txt.strip():
+                    items = []
+                else:
+                    cleaned_txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_txt.strip()).strip()
+                    try:
+                        items = json.loads(cleaned_txt)
+                    except json.JSONDecodeError:
+                        items = []
                 if not isinstance(items, list):
                     items = [items] if isinstance(items, dict) else []
 
@@ -287,7 +313,7 @@ def run_indexer(pdf_file: str, start_page: int | None = None, max_pages: int = 2
                     # Reject short lines or TOC rows ending in `/ 770` or `/ ৭৭০`
                     if len(bangla) < 60 or re.search(r"/\s*[০-৯0-9]{1,4}\s*$", bangla):
                         continue
-                    hnum = str(item.get("hadith_number") or f"p{pnum}").strip()
+                    hnum = sanitize_hadith_number(item.get("hadith_number"), pnum)
                     arabic = str(item.get("arabic_text") or "").strip() or "— (আরবি পাঠ মূল স্ক্যান পৃষ্ঠায় দেখুন)"
                     chapter = str(item.get("chapter_bn") or book_name_bn).strip()
                     narrator = str(item.get("narrator_bn") or "মূল পৃষ্ঠায় দ্রষ্টব্য").strip()

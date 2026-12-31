@@ -6,6 +6,9 @@
   "packageManager": "pnpm@11.17.0",
   "scripts": {
     "dev": "pnpm --filter @islamic-reel-pl/desktop dev",
+    "start:all": "bash scripts/start_studio.sh",
+    "stop:all": "bash scripts/stop_studio.sh",
+    "release:mac": "pnpm --filter @islamic-reel-pl/desktop exec tauri build --bundles app && rm -rf '/Applications/Hadith Motion Studio.app' && cp -R 'apps/desktop/src-tauri/target/release/bundle/macos/Hadith Motion Studio.app' '/Applications/Hadith Motion Studio.app' && xattr -cr '/Applications/Hadith Motion Studio.app'",
     "build": "pnpm --filter @islamic-reel-pl/desktop build",
     "codegen:types": "node scripts/codegen-types.mjs",
     "typecheck": "pnpm -r --if-present run typecheck",

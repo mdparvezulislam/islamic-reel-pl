@@ -201,6 +201,13 @@ def run_batch(count: int = 10, send_telegram: bool = True, backup_db: bool = Tru
             if proc.returncode != 0:
                 raise RuntimeError((proc.stderr or proc.stdout or "render failed")[-300:])
 
+            pub_res = None
+            try:
+                import studio_ops
+                pub_res = studio_ops.cmd_publish_direct(job_id=job_id, platform="both", mode="live")
+            except Exception as pub_exc:
+                pub_res = {"ok": False, "error": str(pub_exc)[:180]}
+
             tg_sent = False
             tg_note = ""
             if send_telegram:
@@ -216,6 +223,7 @@ def run_batch(count: int = 10, send_telegram: bool = True, backup_db: bool = Tru
                 "job_id": job_id,
                 "status": "ok",
                 "duration_sec": round(time.time() - t0, 1),
+                "auto_publish": pub_res,
                 "telegram_sent": tg_sent,
                 "telegram_note": tg_note,
             })

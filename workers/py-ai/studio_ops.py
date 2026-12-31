@@ -656,17 +656,21 @@ def cmd_dedupe_scan() -> dict:
         if blob and len(blob) == dim * 4:
             vecs[str(r["hadith_id"])] = (str(r["embedding_model"]), dim, list(struct.unpack(f"<{dim}f", blob)))
 
-    pairs = []
+    flagged: list[dict] = []
+    other: list[dict] = []
+    total_pairs = 0
     for i in range(len(hadiths)):
         for j in range(i + 1, len(hadiths)):
             ha, hb = hadiths[i], hadiths[j]
+            total_pairs += 1
             exact = ha["sha256_hash"] == hb["sha256_hash"]
             cos = None
             model = None
             if ha["id"] in vecs and hb["id"] in vecs and vecs[ha["id"]][0] == vecs[hb["id"]][0]:
                 model = vecs[ha["id"]][0]
                 cos = round(_cosine(vecs[ha["id"]][2], vecs[hb["id"]][2]), 4)
-            pairs.append({
+            is_warn = exact or (cos is not None and cos >= 0.85)
+            row_item = {
                 "a_id": ha["id"],
                 "a_num": ha["hadith_number"],
                 "b_id": hb["id"],
@@ -674,8 +678,17 @@ def cmd_dedupe_scan() -> dict:
                 "sha256_match": exact,
                 "cosine": cos,
                 "embedding_model": model,
-                "warning": exact or (cos is not None and cos >= 0.85),
-            })
+                "warning": is_warn,
+            }
+            if is_warn or (cos is not None and cos >= 0.72):
+                flagged.append(row_item)
+            elif cos is not None and len(other) < 200:
+                other.append(row_item)
+
+    flagged.sort(key=lambda x: (not x["sha256_match"], -(x["cosine"] or 0.0)))
+    other.sort(key=lambda x: -(x["cosine"] or 0.0))
+    # Keep JSON tiny & fast for Mac WebView (never dump 200k+ pairs!)
+    pairs = (flagged + other)[:60]
 
     return {
         "ok": True,
@@ -683,6 +696,8 @@ def cmd_dedupe_scan() -> dict:
         "embedded_count": len(vecs),
         "embedding_model": next(iter(vecs.values()))[0] if vecs else "bge-m3",
         "embedding_dim": next(iter(vecs.values()))[1] if vecs else 1024,
+        "total_pairs_checked": total_pairs,
+        "warning_count": sum(1 for x in flagged if x["warning"]),
         "pairs": pairs,
     }
 
@@ -945,30 +960,16 @@ def cmd_publish_direct(
     h = dict(hrow) if hrow else {}
 
     beats_list = meta.get("beats") or []
-    viral_hook = ""
-    if beats_list and isinstance(beats_list[0], dict):
-        viral_hook = str(beats_list[0].get("caption_bn") or beats_list[0].get("narration_bn") or "").strip()
-    if not viral_hook:
-        ch = str(h.get("chapter_bn") or "").strip()
-        viral_hook = f"{ch} — হাদিস নং {h.get('hadith_number', '')}" if ch else f"জীবন বদলে দেওয়ার মতো হাদিস · নং {h.get('hadith_number', '')}"
-    viral_hook = viral_hook[:92].strip().rstrip("।")
+    import caption_writer
 
-    title = title_bn.strip() or f"{viral_hook} | {h.get('book_name_bn', 'হাদিস শিক্ষা')} #{h.get('hadith_number', '')} #Shorts"
-    desc = description_bn.strip() or (
-        f"✨ {viral_hook}\n\n"
-        f"📌 সম্পূর্ণ হাদিস (আরবি ও বাংলা অনুবাদ + সূত্র) কমেন্টে দেওয়া আছে 👇\n"
-        f"#Hadith #BanglaHadith #IslamicReels #Shorts"
-    )
-    narrator_line = f"রাবী: {h.get('narrator_bn', '').strip()}\n" if str(h.get("narrator_bn") or "").strip() else ""
-    chapter_line = f"অধ্যায়: {h.get('chapter_bn', '').strip()}\n" if str(h.get("chapter_bn") or "").strip() else ""
-    comment = first_comment_bn.strip() or (
-        f"📖 সম্পূর্ণ হাদিস ও সূত্র\n"
-        f"গ্রন্থ: {h.get('book_name_bn', '')} · হাদিস নং: {h.get('hadith_number', '')}\n"
-        f"{chapter_line}{narrator_line}"
-        f"মান: {h.get('grade', '')} ({h.get('grade_source', '')})\n\n"
-        f"আরবি (মূল):\n{h.get('arabic_text', '')}\n\n"
-        f"বাংলা অনুবাদ:\n{h.get('bangla_translation', '')}"
-    )
+    generated = caption_writer.build_publish_copy(h, beats=beats_list, use_ai=not (title_bn and description_bn))
+    try:
+        (exp_dir / "publish_copy.json").write_text(json.dumps(generated, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception:
+        pass
+    title = caption_writer.strip_emojis(title_bn) if title_bn.strip() else generated["title"]
+    desc = caption_writer.strip_emojis(description_bn) if description_bn.strip() else generated["description"]
+    comment = first_comment_bn.strip() or generated["first_comment"]
 
     is_live = mode.strip().lower() == "live"
     targets = ["facebook", "youtube"] if platform == "both" else [platform]
@@ -1185,6 +1186,8 @@ def cmd_summary() -> dict:
                         beat_count = len(btd.get("beats", []))
                     except Exception:
                         pass
+                import caption_writer as _cw
+                pub_copy = _cw.get_or_build_publish_copy(job_dir.name, use_ai=False)
                 exports.append({
                     "job_id": job_dir.name,
                     "hadith_id": hadith_id,
@@ -1197,6 +1200,7 @@ def cmd_summary() -> dict:
                     "mp4_bytes": mp4.stat().st_size,
                     "qa_thumb_url": f"/api/media/approvals/{job_dir.name}/qa_thumb.jpg" if qa_jpg.exists() else None,
                     "rel_path": f"vault/exports/{job_dir.name}/video_9x16.mp4",
+                    "publish_copy": pub_copy,
                     "updated_at": datetime.fromtimestamp(mp4.stat().st_mtime, tz=timezone.utc).isoformat(),
                 })
         exports.sort(key=lambda e: e["updated_at"], reverse=True)
@@ -1255,10 +1259,10 @@ def cmd_extract_pages(file_name: str, start_page: int, count: int) -> dict:
     import pymupdf
     from google import genai
     from google.genai import types
+    import gemini_pool
 
     load_env_local()
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not api_key:
+    if not gemini_pool.get_keys():
         raise RuntimeError("GEMINI_API_KEY is not set in .env.local")
     safe_name = pathlib.Path(file_name).name
     pdf_path = DATA_DIR / "vault/books_pdf" / safe_name
@@ -1270,7 +1274,6 @@ def cmd_extract_pages(file_name: str, start_page: int, count: int) -> dict:
     total_pages = len(doc)
     start_page = max(1, min(total_pages, start_page))
     end_page = min(total_pages, start_page + count - 1)
-    client = genai.Client(api_key=api_key)
     conn = connect_db()
     now = datetime.now(timezone.utc).isoformat()
     edition_id = f"{pathlib.Path(safe_name).stem}:default"
@@ -1309,19 +1312,32 @@ def cmd_extract_pages(file_name: str, start_page: int, count: int) -> dict:
             "bangla_translation (accurate verbatim Bangla fixing obvious scan punctuation noise only), printed_page, grade_if_printed, grade_source_if_printed. "
             "Return [] if TOC/cover. Do NOT hallucinate."
         )
-        resp = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=[types.Part.from_bytes(data=img_bytes, mime_type="image/png"), prompt],
-            config=types.GenerateContentConfig(response_mime_type="application/json"),
-        )
-        items = json.loads(resp.text)
+        def _ocr_call(k: str):
+            c = genai.Client(api_key=k)
+            return c.models.generate_content(
+                model="gemini-3.5-flash-lite",
+                contents=[types.Part.from_bytes(data=img_bytes, mime_type="image/png"), prompt],
+                config=types.GenerateContentConfig(response_mime_type="application/json"),
+            )
+
+        resp = gemini_pool.run_with_rotation(_ocr_call, label=f"extract-p{pnum}")
+        raw_txt = getattr(resp, "text", None) or ""
+        if not raw_txt.strip():
+            continue
+        cleaned_txt = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_txt.strip()).strip()
+        items = json.loads(cleaned_txt)
         if not isinstance(items, list):
-            items = [items]
+            items = [items] if isinstance(items, dict) else []
         for item in items:
             bangla = str(item.get("bangla_translation") or "").strip()
             if not bangla:
                 continue
-            hnum = str(item.get("hadith_number") or f"p{pnum}").strip()
+            raw_hnum = str(item.get("hadith_number") or "").strip()
+            raw_hnum = re.sub(r"[}{^\[\]`~*|<>\\]", "", raw_hnum).strip()
+            m_num = re.search(r"[০-৯0-9]+", raw_hnum)
+            hnum = m_num.group(0) if m_num else f"পৃ.{pnum}"
+            if len(hnum) > 12:
+                hnum = f"পৃ.{pnum}"
             arabic = str(item.get("arabic_text") or "").strip() or "— (আরবি পাঠ মূল স্ক্যান পৃষ্ঠায় দেখুন)"
             chapter = str(item.get("chapter_bn") or book_name_bn).strip()
             narrator = str(item.get("narrator_bn") or "মূল পৃষ্ঠায় দ্রষ্টব্য").strip()
@@ -1451,6 +1467,51 @@ def cmd_one_click_reel(hadith_id: str, force_voice: bool = False) -> dict:
     )
     conn.commit()
     conn.close()
+
+    # Full Automated Post-Render Pipeline (best viral zero-emoji copy + auto-publish + Telegram)
+    auto_publish_res: dict | None = None
+    telegram_res: dict | None = None
+    publish_copy: dict | None = None
+    try:
+        import caption_writer
+        publish_copy = caption_writer.get_or_build_publish_copy(job_id, hadith=h, use_ai=True, force=True)
+    except Exception:
+        publish_copy = None
+
+    settings: dict[str, str] = {}
+    try:
+        sc = connect_db()
+        for sr in sc.execute("SELECT key, value FROM app_settings").fetchall():
+            settings[str(sr["key"])] = str(sr["value"])
+        sc.close()
+    except Exception:
+        pass
+
+    auto_enabled = settings.get("autoPublishEnabled", "true").lower() in ("true", "1", "yes", "on")
+    auto_platform = settings.get("autoPublishPlatforms", "both").lower()
+    auto_mode = settings.get("autoPublishMode", "live").lower()
+    auto_tg = settings.get("autoSendTelegram", "true").lower() in ("true", "1", "yes", "on")
+
+    if auto_enabled and res.get("console_errors", 0) == 0:
+        try:
+            auto_publish_res = cmd_publish_direct(
+                job_id=job_id,
+                platform=auto_platform,
+                mode=auto_mode,
+                title_bn=(publish_copy or {}).get("title", ""),
+                description_bn=(publish_copy or {}).get("description", ""),
+                first_comment_bn=(publish_copy or {}).get("first_comment", ""),
+            )
+        except Exception as exc:
+            auto_publish_res = {"ok": False, "error": str(exc)[:200]}
+
+    if auto_tg:
+        try:
+            import telegram_bridge
+            telegram_res = telegram_bridge.send_export_bundle_to_telegram(job_id)
+        except Exception as exc:
+            telegram_res = {"ok": False, "error": str(exc)[:200]}
+
     return {
         "status": "ok",
         "job_id": job_id,
@@ -1460,6 +1521,9 @@ def cmd_one_click_reel(hadith_id: str, force_voice: bool = False) -> dict:
         "duration_sec": res["duration_sec"],
         "elapsed_sec": res["elapsed_sec"],
         "idempotency_key": idem_key,
+        "publish_copy": publish_copy,
+        "auto_publish": auto_publish_res,
+        "telegram": telegram_res,
     }
 
 

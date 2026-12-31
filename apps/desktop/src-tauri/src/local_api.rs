@@ -16,6 +16,7 @@ use tokio::net::{TcpListener, TcpStream};
 use tokio::process::Command;
 
 const MAX_JSON_BODY: usize = 4 * 1024 * 1024;
+const MAX_UPLOAD_JSON_BODY: usize = 20 * 1024 * 1024;
 const MAX_PDF_BODY: usize = 120 * 1024 * 1024;
 
 #[derive(Clone)]
@@ -321,7 +322,23 @@ async fn run_ops(ctx: &LocalApiContext, args: &[String]) -> Result<Vec<u8>, Stri
         .await
         .map_err(|e| format!("Failed to spawn Python worker: {e}"))?;
     if !output.status.success() {
-        let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+        let raw_err = String::from_utf8_lossy(&output.stderr);
+        let cleaned: Vec<&str> = raw_err
+            .split(|c| c == '\n' || c == '\r')
+            .map(|l| l.trim())
+            .filter(|l| {
+                !l.is_empty()
+                    && !l.contains("Sampling:")
+                    && !l.contains("it/s]")
+                    && !l.contains("s/it]")
+            })
+            .collect();
+        let err = cleaned.join(" | ");
+        let err = if err.chars().count() > 360 {
+            err.chars().take(360).collect::<String>()
+        } else {
+            err
+        };
         return Err(if err.is_empty() {
             format!("Worker exited with status {}", output.status)
         } else {
@@ -378,13 +395,15 @@ async fn read_http_request(
         .unwrap_or(0);
     let max_len = if target.starts_with("/api/books/import-pdf") {
         MAX_PDF_BODY
+    } else if target.starts_with("/api/voices/upload") {
+        MAX_UPLOAD_JSON_BODY
     } else {
         MAX_JSON_BODY
     };
     if content_len > max_len {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidData,
-            "Request body exceeds safety limit",
+            "PAYLOAD_TOO_LARGE",
         ));
     }
 
@@ -415,9 +434,20 @@ fn json_str(v: &Value, key: &str, default: &str) -> String {
 }
 
 async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Result<()> {
-    let (method, target, headers, body) = match read_http_request(&mut stream).await? {
-        Some(req) => req,
-        None => return Ok(()),
+    let (method, target, headers, body) = match read_http_request(&mut stream).await {
+        Ok(Some(req)) => req,
+        Ok(None) => return Ok(()),
+        Err(e) if e.to_string().contains("PAYLOAD_TOO_LARGE") => {
+            let cors = cors_headers(None);
+            return send_json(
+                &mut stream,
+                "413 Payload Too Large",
+                &cors,
+                &json!({"error": "Uploaded payload exceeds the safety limit."}),
+            )
+            .await;
+        }
+        Err(e) => return Err(e),
     };
     let cors = cors_headers(headers.get("origin").map(|s| s.as_str()));
     if method == "OPTIONS" {

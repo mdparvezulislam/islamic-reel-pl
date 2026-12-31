@@ -69,10 +69,10 @@ export function RenderQueuePage() {
   const [confirmDeleteJob, setConfirmDeleteJob] = useState<string | null>(null);
   const [confirmCleanup, setConfirmCleanup] = useState(false);
 
-  // Direct Publish modal state
+  // Direct Publish modal state — defaults to FULL automated Live FB + YouTube!
   const [pubTarget, setPubTarget] = useState<VaultExportItem | null>(null);
-  const [pubPlatform, setPubPlatform] = useState<"facebook" | "youtube" | "both" | "kit">("facebook");
-  const [pubMode, setPubMode] = useState<"draft" | "live">("draft");
+  const [pubPlatform, setPubPlatform] = useState<"facebook" | "youtube" | "both" | "kit">("both");
+  const [pubMode, setPubMode] = useState<"draft" | "live">("live");
   const [pubTitle, setPubTitle] = useState("");
   const [pubDesc, setPubDesc] = useState("");
   const [pubComment, setPubComment] = useState("");
@@ -127,29 +127,37 @@ export function RenderQueuePage() {
 
   const openPublishModal = (exp: VaultExportItem) => {
     const h = hadiths.find((x) => x.id === exp.hadith_id) ?? targetHadith;
-    const viralHook = h
-      ? (h.chapter_bn
-          ? `${h.chapter_bn} — হাদিস নং ${h.hadith_number}`
-          : `জীবন বদলে দেওয়ার মতো হাদিস · নং ${h.hadith_number}`)
-      : exp.job_id;
-    const title = h
-      ? `${viralHook} | ${h.book_name_bn} #Shorts`
-      : `${exp.job_id} #Shorts`;
-    const desc = h
-      ? `✨ ${viralHook}\n\n📌 সম্পূর্ণ হাদিস (আরবি, বাংলা ও সূত্র) কমেন্টে দেওয়া আছে 👇\n#Hadith #BanglaHadith #IslamicReels #Shorts`
-      : `#Hadith #BanglaHadith #IslamicReels`;
-    const chapterLine = h?.chapter_bn ? `অধ্যায়: ${h.chapter_bn}\n` : "";
+    const pc = exp.publish_copy;
+    const distinctChapter =
+      h?.chapter_bn && h.chapter_bn.trim() !== h.book_name_bn.trim() ? h.chapter_bn.trim() : "";
+    const fallbackHook = distinctChapter
+      ? `${distinctChapter} — একটি হাদিস যা মনকে স্থির করে দেবে।`
+      : h
+        ? (h.bangla_translation.split(/[।\n]+/)[0] || "").trim().slice(0, 90)
+        : "আমাদের প্রতিদিনের জীবনের জন্য একটি জরুরি হাদিস।";
+    const titleCore = fallbackHook.replace(/[।]+$/, "").trim().slice(0, 64);
+    const title =
+      pc?.title ||
+      (h ? `${titleCore} | হাদিস ${h.hadith_number} #Shorts` : `${exp.job_id} #Shorts`);
+    const desc =
+      pc?.description ||
+      (h
+        ? `${fallbackHook}\n\nসম্পূর্ণ আরবি হাদিস, বাংলা অনুবাদ ও বিশুদ্ধ সূত্র প্রথম কমেন্টে দেওয়া হয়েছে।\n\n#হাদিস #বাংলাহাদিস #সহীহহাদিস #Hadith #BanglaHadith #IslamicReminder #Shorts`
+        : `#হাদিস #বাংলাহাদিস #Hadith #BanglaHadith #Shorts`);
+    const chapterLine = distinctChapter ? `অধ্যায়: ${distinctChapter}\n` : "";
     const narratorLine = h?.narrator_bn ? `রাবী: ${h.narrator_bn}\n` : "";
-    const comment = h
-      ? `📖 সম্পূর্ণ হাদিস ও সূত্র\nগ্রন্থ: ${h.book_name_bn} · হাদিস নং: ${h.hadith_number}\n${chapterLine}${narratorLine}মান: ${h.grade} (${h.grade_source})\n\nআরবি (মূল):\n${h.arabic_text}\n\nবাংলা অনুবাদ:\n${h.bangla_translation}`
-      : "";
+    const comment =
+      pc?.first_comment ||
+      (h
+        ? `সম্পূর্ণ হাদিস ও সূত্র\nগ্রন্থ: ${h.book_name_bn} | হাদিস নং: ${h.hadith_number}\n${chapterLine}${narratorLine}মান: ${h.grade} (${h.grade_source})\n\nমূল আরবি:\n${h.arabic_text}\n\nবাংলা অনুবাদ:\n${h.bangla_translation}`
+        : "");
     setPubTarget(exp);
     setPubTitle(title);
     setPubDesc(desc);
     setPubComment(comment);
     setPubResults(null);
-    setPubPlatform("facebook");
-    setPubMode("draft");
+    setPubPlatform("both");
+    setPubMode("live");
   };
 
   const executePublish = async () => {
@@ -584,9 +592,14 @@ export function RenderQueuePage() {
           >
             <div className="flex items-center justify-between gap-2 pb-2 border-b border-studio-border">
               <div>
-                <h3 className="text-sm font-semibold text-studio-text">Direct Publish · {pubTarget.job_id}</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="text-sm font-semibold text-studio-text">Direct Publish · {pubTarget.job_id}</h3>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-studio-verified-soft text-studio-verified">
+                    Auto-Publish Default: FB + YouTube Live
+                  </span>
+                </div>
                 <p className="text-[11px] text-studio-muted">
-                  Choose platform, review Bangla caption &amp; verbatim Arabic first comment, then test Draft or publish Live.
+                  Emoji-free viral Bangla hook &amp; verbatim Arabic source comment ready.
                 </p>
               </div>
               <button

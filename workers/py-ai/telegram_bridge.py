@@ -437,35 +437,10 @@ def send_export_bundle_to_telegram(job_id: str, chat_id: str | None = None) -> d
         conn.close()
         if row:
             h = dict(row)
-            bt_path = exp_dir / "beat_timings.json"
-            viral_hook = ""
-            if bt_path.exists():
-                try:
-                    bt_data = json.loads(bt_path.read_text(encoding="utf-8"))
-                    bl = bt_data.get("beats") or []
-                    if bl and isinstance(bl[0], dict):
-                        viral_hook = str(bl[0].get("caption_bn") or bl[0].get("narration_bn") or "").strip()
-                except Exception:
-                    pass
-            if not viral_hook:
-                ch = str(h.get("chapter_bn") or "").strip()
-                viral_hook = f"{ch} — হাদিস নং {h['hadith_number']}" if ch else f"জীবন বদলে দেওয়ার মতো হাদিস · নং {h['hadith_number']}"
-            viral_hook = viral_hook[:95].strip().rstrip("।")
-            caption_bn = (
-                f"✨ {viral_hook}\n\n"
-                f"📌 সম্পূর্ণ হাদিস (আরবি, বাংলা ও সূত্র) নিচের মেসেজে/কমেন্টে দেওয়া আছে 👇\n"
-                f"#Hadith #BanglaHadith #IslamicReels #Shorts"
-            )
-            narrator_line = f"রাবী: {h.get('narrator_bn', '').strip()}\n" if str(h.get("narrator_bn") or "").strip() else ""
-            chapter_line = f"অধ্যায়: {h.get('chapter_bn', '').strip()}\n" if str(h.get("chapter_bn") or "").strip() else ""
-            first_comment = (
-                f"📖 সম্পূর্ণ হাদিস ও সূত্র (First Comment-এ পেস্ট করুন)\n"
-                f"গ্রন্থ: {h['book_name_bn']} · হাদিস নং: {h['hadith_number']}\n"
-                f"{chapter_line}{narrator_line}"
-                f"মান: {h['grade']} ({h['grade_source']})\n\n"
-                f"আরবি (মূল):\n{h['arabic_text']}\n\n"
-                f"বাংলা অনুবাদ:\n{h['bangla_translation']}"
-            )
+            import caption_writer
+            pc = caption_writer.get_or_build_publish_copy(safe_job, hadith=h, use_ai=False)
+            caption_bn = pc["description"]
+            first_comment = pc["first_comment"]
     except Exception:
         pass
 

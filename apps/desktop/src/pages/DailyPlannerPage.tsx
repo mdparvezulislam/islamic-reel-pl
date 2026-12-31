@@ -29,6 +29,8 @@ interface DedupeReport {
   embedded_count: number;
   embedding_model: string;
   embedding_dim: number;
+  total_pairs_checked?: number;
+  warning_count?: number;
   pairs: DedupePair[];
 }
 
@@ -38,6 +40,8 @@ export function DailyPlannerPage() {
   const { hadiths, setSelectedHadithId, setVisualMood, setActiveRoute } = useStudioStore();
   const [report, setReport] = useState<DedupeReport | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showAllQueue, setShowAllQueue] = useState(false);
+  const visibleHadiths = showAllQueue ? hadiths : hadiths.slice(0, 30);
 
   const runScan = async () => {
     setLoading(true);
@@ -71,8 +75,9 @@ export function DailyPlannerPage() {
             description="Extract Hadiths in Book Library or Hadith Vault to populate your rotation queue."
           />
         ) : (
+          <>
           <div className="divide-y divide-studio-border">
-            {hadiths.map((h, i) => {
+            {visibleHadiths.map((h, i) => {
               const moodId = MOOD_CYCLE[i % MOOD_CYCLE.length];
               const mood = VISUAL_DNA_MOODS[moodId];
               return (
@@ -122,6 +127,21 @@ export function DailyPlannerPage() {
               );
             })}
           </div>
+          {hadiths.length > 30 && (
+            <div className="pt-2 flex items-center justify-between text-xs text-studio-muted">
+              <span>
+                Showing {visibleHadiths.length} of {hadiths.length} queued Hadiths.
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAllQueue((v) => !v)}
+                className="min-h-[32px] px-3 rounded-control border border-studio-border bg-studio-surface hover:bg-studio-elevated text-studio-text font-medium"
+              >
+                {showAllQueue ? "Show first 30" : `Show all ${hadiths.length}`}
+              </button>
+            </div>
+          )}
+          </>
         )}
       </StudioCard>
 
@@ -131,7 +151,7 @@ export function DailyPlannerPage() {
           title="Semantic Deduplication Scan (bge-m3 + SHA-256)"
           subtitle={
             report
-              ? `${report.embedded_count}/${report.hadith_count} Hadiths embedded with ${report.embedding_model} (${report.embedding_dim}-dim vectors in SQLite).`
+              ? `${report.embedded_count}/${report.hadith_count} Hadiths embedded (${report.embedding_model}, ${report.embedding_dim}-dim) · ${(report.total_pairs_checked ?? report.pairs.length).toLocaleString()} pairs checked · ${report.warning_count ?? report.pairs.filter((p) => p.warning).length} overlaps flagged.`
               : "Compares exact SHA-256 hashes and embedding cosine similarity."
           }
           action={

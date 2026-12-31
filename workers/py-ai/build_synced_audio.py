@@ -427,16 +427,16 @@ def _expand_hadith_with_ollama(h: dict[str, Any], arabic_snippet: str) -> list[d
 
 
 def _expand_hadith_with_gemini(h: dict[str, Any], arabic_snippet: str) -> list[dict[str, Any]] | None:
-    """50/50 Hybrid Script Expander: tries Gemini first, automatically falls back to local Ollama qwen3.5:4b."""
+    """Expands Hadith into 6-8 natural everyday Bangladeshi Bangla beats using Gemini Key Pool rotation."""
+    import gemini_pool
+
     load_env_local()
-    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
-    if not api_key:
+    if not gemini_pool.get_keys():
         return None
     try:
         from google import genai
         from spoken_bangla_style import SPOKEN_BANGLA_SYSTEM_RULES
 
-        client = genai.Client(api_key=api_key)
         prompt = (
             "নিচের হাদিসটি দিয়ে একটি সম্পূর্ণ **৩৫ থেকে ৫৫ সেকেন্ডের** ইসলামিক ভিডিও রিলের জন্য ৬–৮টি বিটের (beat) স্ক্রিপ্ট বানাও। "
             "প্রতিটি বিট যেন স্বাভাবিক গতিতে পড়লে ৫–৮ সেকেন্ড হয় (মোট ~৯৫–১২৫ শব্দ)।\n"
@@ -455,24 +455,20 @@ def _expand_hadith_with_gemini(h: dict[str, Any], arabic_snippet: str) -> list[d
         resp = None
         last_err: Exception | None = None
         for model_name in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.7-flash"):
-            for attempt in range(2):
-                try:
-                    resp = client.models.generate_content(
-                        model=model_name,
+            try:
+                def _gen(api_key_val: str, _m=model_name):
+                    c = genai.Client(api_key=api_key_val)
+                    return c.models.generate_content(
+                        model=_m,
                         contents=prompt,
                         config={"response_mime_type": "application/json"},
                     )
-                    if resp and getattr(resp, "text", None):
-                        break
-                except Exception as exc:
-                    last_err = exc
-                    msg = str(exc)
-                    if ("503" in msg or "429" in msg or "UNAVAILABLE" in msg) and attempt == 0:
-                        time.sleep(2.0)
-                        continue
+                resp = gemini_pool.run_with_rotation(_gen, label=f"beat-expand:{model_name}")
+                if resp and getattr(resp, "text", None):
                     break
-            if resp and getattr(resp, "text", None):
-                break
+            except Exception as exc:
+                last_err = exc
+                continue
         if resp is None or not getattr(resp, "text", None):
             if last_err:
                 print(f"[beat-expand] Gemini unavailable, using verified SQLite deterministic fallback (never risking 4B hallucination): {last_err}", flush=True)
@@ -912,8 +908,8 @@ def build_audio_for_hadith(
                 f"afade=t=in:st=0:d=1.2,afade=t=out:st={amb_fade_out:.2f}:d=1.5,"
                 "pan=stereo|c0=c0|c1=c0[amb];"
                 "[vox][amb]amix=inputs=2:duration=first:normalize=0,"
-                "loudnorm=I=-14.2:TP=-1.8:LRA=8,"
-                "alimiter=limit=0.80:attack=3:release=50[aout]"
+                "loudnorm=I=-14.0:TP=-1.5:LRA=9,"
+                "alimiter=limit=0.84:attack=3:release=50:level=disabled[aout]"
             ),
             "-map", "[aout]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(out_wav),
         ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

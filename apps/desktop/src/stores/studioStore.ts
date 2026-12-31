@@ -97,6 +97,16 @@ function applyLocaleToDom(locale: UiLocale) {
   }
 }
 
+export interface PublishCopyMeta {
+  title: string;
+  hook?: string;
+  description: string;
+  first_comment: string;
+  hashtags?: string;
+  emoji_free?: boolean;
+  source?: string;
+}
+
 export interface VaultExportItem {
   job_id: string;
   hadith_id?: string | null;
@@ -109,6 +119,7 @@ export interface VaultExportItem {
   mp4_bytes: number;
   qa_thumb_url: string | null;
   rel_path?: string;
+  publish_copy?: PublishCopyMeta | null;
   updated_at: string;
 }
 

@@ -44,6 +44,67 @@ export function HadithVaultPage() {
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [vaultLimit, setVaultLimit] = useState(60);
+
+  // Derive a clean, short Bangla title per Hadith (never alters verbatim DB text!)
+  const getShortTitle = (h: (typeof hadiths)[number]): string => {
+    const ch = (h.chapter_bn || "").trim();
+    if (ch && ch !== h.book_name_bn && !ch.includes("রিয়াদুস সালেহীন") && ch.length <= 54) {
+      return ch;
+    }
+    const raw = (h.bangla_translation || "").trim();
+    const afterColon = raw.includes("বলেছেন") ? raw.split(/বলেছেন\s*[:：,—-]?\s*/)[1] || raw : raw;
+    const stripped = afterColon
+      .replace(/^\s*[০-৯0-9]+\s*[।.\-)]\s*/, "")
+      .replace(/^.*?(?:বর্ণনা করেন|বলেন|ইরশাদ করেছেন|শুনেছি যে)\s*[:：,—-]?\s*/, "")
+      .trim();
+    const clean = (stripped || raw).replace(/\s+/g, " ");
+    return clean.length > 48 ? `${clean.slice(0, 48).trim()}…` : clean;
+  };
+
+  // Live duplicate detector: exact SHA / normalized text prefix / repeated bare number
+  const duplicateIds = useMemo(() => {
+    const byFingerprint = new Map<string, string[]>();
+    const byNum = new Map<string, string[]>();
+    for (const h of hadiths) {
+      const fp = (h.bangla_translation || "")
+        .replace(/[\s০-৯0-9।.,;:'"()[\]{}\-—]/g, "")
+        .slice(0, 72);
+      if (fp.length >= 24) {
+        const arr = byFingerprint.get(fp) || [];
+        arr.push(h.id);
+        byFingerprint.set(fp, arr);
+      }
+      const numKey = (h.hadith_number || "").replace(/\s*\(পৃ\..*?\)/g, "").trim();
+      if (numKey) {
+        const narr = byNum.get(numKey) || [];
+        narr.push(h.id);
+        byNum.set(numKey, narr);
+      }
+    }
+    const dupSet = new Set<string>();
+    for (const arr of byFingerprint.values()) {
+      if (arr.length > 1) arr.forEach((id) => dupSet.add(id));
+    }
+    for (const arr of byNum.values()) {
+      if (arr.length > 1) arr.forEach((id) => dupSet.add(id));
+    }
+    return dupSet;
+  }, [hadiths]);
+
+  const toSortKey = (num: string, fallbackPage: number): number => {
+    const bn = "০১২৩৪৫৬৭৮৯";
+    const ascii = (num || "")
+      .replace(/\s*\(পৃ\..*?\)/g, "")
+      .split("")
+      .map((c) => {
+        const idx = bn.indexOf(c);
+        return idx >= 0 ? String(idx) : c;
+      })
+      .join("")
+      .replace(/[^0-9]/g, "");
+    const n = Number(ascii);
+    return Number.isFinite(n) && n > 0 ? n : 10000 + (fallbackPage || 0);
+  };
   const [showPdfScan, setShowPdfScan] = useState(true);
   const [scanPageOffset, setScanPageOffset] = useState(0);
   const [extractPageInput, setExtractPageInput] = useState("");
@@ -58,18 +119,24 @@ export function HadithVaultPage() {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return hadiths.filter((h) => {
-      if (statusFilter !== "ALL" && h.verification_status !== statusFilter) return false;
-      if (!q) return true;
-      return (
-        h.hadith_number.toLowerCase().includes(q) ||
-        h.narrator_bn.toLowerCase().includes(q) ||
-        h.chapter_bn.toLowerCase().includes(q) ||
-        h.bangla_translation.toLowerCase().includes(q) ||
-        h.grade_source.toLowerCase().includes(q)
-      );
-    });
-  }, [hadiths, query, statusFilter]);
+    return hadiths
+      .filter((h) => {
+        if (statusFilter === "DUPLICATES") {
+          if (!duplicateIds.has(h.id)) return false;
+        } else if (statusFilter !== "ALL" && h.verification_status !== statusFilter) {
+          return false;
+        }
+        if (!q) return true;
+        return (
+          h.hadith_number.toLowerCase().includes(q) ||
+          h.narrator_bn.toLowerCase().includes(q) ||
+          h.chapter_bn.toLowerCase().includes(q) ||
+          h.bangla_translation.toLowerCase().includes(q) ||
+          h.grade_source.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => toSortKey(a.hadith_number, a.source_pdf_page) - toSortKey(b.hadith_number, b.source_pdf_page));
+  }, [hadiths, query, statusFilter, duplicateIds]);
 
   const selected =
     hadiths.find((h) => h.id === selectedHadithId) ?? filtered[0] ?? hadiths[0];
@@ -183,10 +250,11 @@ export function HadithVaultPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="min-h-[36px] px-2 rounded-control text-xs bg-studio-bg border border-studio-border text-studio-text shrink-0"
             >
-              <option value="ALL">All</option>
+              <option value="ALL">All ({hadiths.length})</option>
               <option value="LOCKED">Locked</option>
               <option value="VERIFIED">Verified</option>
               <option value="RAW">Raw</option>
+              <option value="DUPLICATES">Duplicates ({duplicateIds.size})</option>
             </select>
           </div>
 
@@ -195,8 +263,10 @@ export function HadithVaultPage() {
               <p className="text-xs text-studio-muted p-4 text-center">No matching Hadiths.</p>
             ) : (
               <>
-                {filtered.slice(0, vaultLimit).map((item) => {
+                {filtered.slice(0, vaultLimit).map((item, idx) => {
                   const active = selected?.id === item.id;
+                  const isDup = duplicateIds.has(item.id);
+                  const shortTitle = getShortTitle(item);
                   return (
                     <button
                       key={item.id}
@@ -209,16 +279,19 @@ export function HadithVaultPage() {
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-xs font-semibold text-studio-text">
-                          #{item.hadith_number} · p.{item.source_pdf_page}
+                        <span className="font-mono text-[11px] font-semibold text-studio-text truncate">
+                          {String(idx + 1).padStart(2, "0")}. হাদিস #{item.hadith_number} · p.{item.source_pdf_page}
                         </span>
-                        <Pill tone={item.verification_status === "LOCKED" ? "verified" : "warning"}>
-                          {item.verification_status === "LOCKED" && <Lock className="w-2.5 h-2.5" />}
-                          {item.verification_status}
-                        </Pill>
+                        <div className="flex items-center gap-1 shrink-0">
+                          {isDup && <Pill tone="danger">Dup?</Pill>}
+                          <Pill tone={item.verification_status === "LOCKED" ? "verified" : "warning"}>
+                            {item.verification_status === "LOCKED" && <Lock className="w-2.5 h-2.5" />}
+                            {item.verification_status}
+                          </Pill>
+                        </div>
                       </div>
-                      <p className="text-xs font-bangla text-studio-muted line-clamp-2 leading-snug">
-                        {item.bangla_translation}
+                      <p className="text-xs font-semibold font-bangla text-studio-text line-clamp-1 leading-snug">
+                        {shortTitle}
                       </p>
                       <p className="text-[11px] font-bangla text-studio-subtle truncate">
                         {item.grade} ({item.grade_source})
