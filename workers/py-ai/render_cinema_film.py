@@ -274,9 +274,9 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
   .subtitle-line {{
     max-width: 940px; min-height: 150px;
     display: flex; flex-wrap: wrap; justify-content: center; align-content: center;
-    gap: 10px 18px;
+    gap: 14px 26px;
     font-family: 'HindLocal', sans-serif;
-    font-size: 54px; font-weight: 700; line-height: 1.32;
+    font-size: 54px; font-weight: 700; line-height: 1.34;
     padding: 10px 14px;
     transform-style: preserve-3d;
     transform-origin: center center;

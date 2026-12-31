@@ -1483,6 +1483,13 @@ def main() -> None:
     vup.add_argument("--filename", required=True)
     vup.add_argument("--data-b64", required=True)
 
+    sub.add_parser("gemini-keys-list")
+    gka = sub.add_parser("gemini-keys-add")
+    gka.add_argument("--key", required=True)
+    gkr = sub.add_parser("gemini-keys-remove")
+    gkr.add_argument("--index", type=int, required=True)
+    sub.add_parser("gemini-keys-test")
+
     sub.add_parser("auto-status")
     ast = sub.add_parser("auto-start")
     ast.add_argument("--count", type=int, default=10)
@@ -1664,6 +1671,18 @@ def main() -> None:
     elif args.cmd == "voices-upload":
         import banglabox_adapter
         out = banglabox_adapter.save_custom_voice(args.filename, args.data_b64)
+    elif args.cmd == "gemini-keys-list":
+        import gemini_pool
+        out = gemini_pool.list_redacted()
+    elif args.cmd == "gemini-keys-add":
+        import gemini_pool
+        out = gemini_pool.add_key(args.key)
+    elif args.cmd == "gemini-keys-remove":
+        import gemini_pool
+        out = gemini_pool.remove_key(args.index)
+    elif args.cmd == "gemini-keys-test":
+        import gemini_pool
+        out = gemini_pool.test_keys()
     elif args.cmd == "auto-status":
         import daily_automation
         out = daily_automation.read_status()

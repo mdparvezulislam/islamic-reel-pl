@@ -732,6 +732,24 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
             ],
             None,
         ),
+        ("GET", "/api/gemini/keys") => (vec!["gemini-keys-list".into()], None),
+        ("POST", "/api/gemini/keys/add") => (
+            vec![
+                "gemini-keys-add".into(),
+                "--key".into(),
+                json_str(&parsed_body, "key", ""),
+            ],
+            None,
+        ),
+        ("POST", "/api/gemini/keys/remove") => (
+            vec![
+                "gemini-keys-remove".into(),
+                "--index".into(),
+                json_str(&parsed_body, "index", "-1"),
+            ],
+            None,
+        ),
+        ("POST", "/api/gemini/keys/test") => (vec!["gemini-keys-test".into()], None),
         ("POST", "/api/publish/draft") => (
             vec![
                 "publish-draft".into(),

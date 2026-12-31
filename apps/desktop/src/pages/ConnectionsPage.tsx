@@ -18,6 +18,7 @@ import {
 import { apiUrl } from "../lib/apiBase";
 import { useStudioStore } from "../stores/studioStore";
 import { Pill, SectionTitle, StudioCard } from "../components/StudioUi";
+import { GeminiKeyPoolCard } from "../components/GeminiKeyPoolCard";
 
 interface TelegramStatus {
   ok: boolean;
@@ -748,6 +749,9 @@ export function ConnectionsPage() {
           </div>
         </StudioCard>
       </div>
+
+      {/* Multi-Key Gemini Pool (Auto-Rotate on 429) */}
+      <GeminiKeyPoolCard />
 
       {/* AI PROVIDERS */}
       <StudioCard className="space-y-4">

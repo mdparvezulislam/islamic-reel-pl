@@ -156,7 +156,15 @@ export function App() {
           ) : (
             <Info className="w-4 h-4 shrink-0 mt-0.5 text-studio-accent" />
           )}
-          <span className="min-w-0 leading-snug pt-0.5">{lastActionNotice}</span>
+          <span className="min-w-0 max-h-[120px] overflow-y-auto break-words leading-snug pt-0.5">
+            {lastActionNotice
+              .replace(/\r/g, " ")
+              .split("\n")
+              .filter((ln) => !ln.includes("Sampling:") && !ln.includes("it/s]"))
+              .join(" ")
+              .trim()
+              .slice(0, 280) || "Action failed — check terminal logs for details."}
+          </span>
           <button
             type="button"
             aria-label="Dismiss notification"

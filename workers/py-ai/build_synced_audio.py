@@ -256,28 +256,35 @@ def build_beats_for_hadith(h: dict[str, Any]) -> list[dict[str, Any]]:
             "cam": {"z0": 1.14, "z1": 1.22, "x0": -0.015, "x1": 0.012, "y0": -0.02, "y1": 0.012},
         },
     ]
-    for i, sent in enumerate(cleaned_lines[:5]):
+    # Fallback: include EVERY sentence of the Hadith (zero missed clauses!) + topic-matched closing question & dua!
+    for i, sent in enumerate(cleaned_lines):
         idx = (i + 1) % 4
         beats.append({
             "id": f"b{i+2}_body",
             "scene": scenes[idx],
             "mood": moods[idx],
             "icon": icons[idx],
-            "pause_after_sec": 0.38,
+            "pause_after_sec": 0.34,
             "narration_bn": sent,
             "caption_bn": sent,
             "arabic": arabic_snippet if i == 0 else "",
             "pill": "",
             "cam": {"z0": 1.05, "z1": 1.15, "x0": -0.015 if i % 2 else 0.015, "x1": 0.0, "y0": 0.01, "y1": -0.01},
         })
+    ch_topic = str(h.get("chapter_bn") or "").strip()
+    closing_q = (
+        f"আজ থেকে {ch_topic}-এর এই শিক্ষাটা আমরা জীবনে কীভাবে কাজে লাগাবো? আপনার ভাবনা কমেন্টে জানান।"
+        if ch_topic and ch_topic != h.get("book_name_bn")
+        else "এই হাদিসটা থেকে আজ আপনি কী শিক্ষা নিলেন, আর কোন ভালো কাজটা শুরু করবেন? কমেন্টে জানান।"
+    )
     beats.append({
         "id": f"b{len(beats)}_closing",
         "scene": "scene4_oasis.jpg",
         "mood": "dawn_finale",
         "icon": "crescent",
         "pause_after_sec": 0.48,
-        "narration_bn": f"আল্লাহ আমাদের সবাইকে এই কথাটা বুঝে আমল করার তৌফিক দিন। সূত্র: {h['book_name_bn']}, হাদিস {h['hadith_number']}।",
-        "caption_bn": "আল্লাহ আমাদের সবাইকে বুঝে আমল করার তৌফিক দিন।",
+        "narration_bn": f"{closing_q} আল্লাহ আমাদের সবাইকে বুঝে আমল করার তৌফিক দিন। সূত্র: {h['book_name_bn']}, হাদিস {h['hadith_number']}।",
+        "caption_bn": f"{closing_q} আল্লাহ আমাদের আমল করার তৌফিক দিন।",
         "arabic": "",
         "pill": f"{h['grade']} ({h['grade_source']})",
         "cam": {"z0": 1.14, "z1": 1.03, "x0": -0.01, "x1": 0.0, "y0": -0.01, "y1": 0.01},
@@ -415,7 +422,8 @@ def _expand_hadith_with_gemini(h: dict[str, Any], arabic_snippet: str) -> list[d
         out: list[dict[str, Any]] = []
         for i, item in enumerate(arr[:8]):
             nar = str(item.get("narration_bn") or "").strip()
-            cap = str(item.get("caption_bn") or nar).strip()
+            # ALWAYS sync captions to the exact FULL spoken Bangla sentence (never a 2-word summary!)
+            cap = nar
             if not nar:
                 continue
             pill = str(item.get("pill") or "").strip()
@@ -642,20 +650,29 @@ def build_audio_for_hadith(
             used = f"banglabox-local:{bb_res.get('ref_used', 'ref_male.wav')}"
         else:
             try:
-                used = synthesize_chunk_verified(client, joined_script, full_raw, voice_name=voice_name, locked_model=None)
+                import gemini_pool
+                def _try_key(api_k: str) -> str:
+                    kc = genai.Client(api_key=api_k, http_options={"api_version": "v1beta"})
+                    return synthesize_chunk_verified(kc, joined_script, full_raw, voice_name=voice_name, locked_model=None)
+                used = gemini_pool.run_with_rotation(_try_key, label=f"tts:{job_id}")
             except Exception as gem_exc:
                 if pref_engine == "gemini":
                     raise gem_exc
-                # 100% SINGLE-VOICE offline fallback via installed BanglaBox MIT zero-shot cloning!
+                # 100% SINGLE-VOICE offline fallback via BanglaBox ONLY if a liked master ref (Charon/custom) exists!
+                # NEVER silently switch to the disliked built-in ref_male.wav!
                 import banglabox_adapter
                 bb_st = banglabox_adapter.status()
-                if bb_st.get("weights_installed") and bb_st.get("venv_ready"):
-                    report_progress(True, 12, "BanglaBox Local Voice", "Gemini cooling down — starting chosen local voice", t0, job_id)
+                chosen_ref_path = banglabox_adapter.resolve_ref_path(pref_local_ref)
+                has_liked_ref = chosen_ref_path.name in ("charon_master_ref.wav", "custom_ref.wav") or (
+                    pref_local_ref and pref_local_ref.startswith("vault:")
+                )
+                if bb_st.get("weights_installed") and bb_st.get("venv_ready") and has_liked_ref:
+                    report_progress(True, 12, "BanglaBox Charon Clone", f"Using {chosen_ref_path.name} (100% single voice)", t0, job_id)
                     bb_res = banglabox_adapter.synthesize(
-                        joined_script, str(full_raw), ref_wav=pref_local_ref,
+                        joined_script, str(full_raw), ref_wav=str(chosen_ref_path),
                         progress_job_id=job_id, progress_start_ts=t0, pct_base=12, pct_end=29,
                     )
-                    used = f"banglabox-local:{bb_res.get('ref_used', 'ref_male.wav')}"
+                    used = f"banglabox-clone:{bb_res.get('ref_used', chosen_ref_path.name)}"
                 else:
                     raise gem_exc
         locked_model = used

@@ -332,6 +332,33 @@ function attachStudioMiddleware(
         return;
       }
 
+      if (req.method === "GET" && url.pathname === "/api/gemini/keys") {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store");
+        res.end(await runOps(["gemini-keys-list"]));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/gemini/keys/add") {
+        const body = await readJsonBody(req);
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(["gemini-keys-add", "--key", String(body.key || "")]));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/gemini/keys/remove") {
+        const body = await readJsonBody(req);
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(["gemini-keys-remove", "--index", String(Number(body.index ?? -1))]));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/gemini/keys/test") {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(["gemini-keys-test"], 60_000));
+        return;
+      }
+
       if (req.method === "GET" && url.pathname === "/api/publish/check") {
         const verifyFb = url.searchParams.get("verifyFb") === "1";
         res.setHeader("Content-Type", "application/json; charset=utf-8");

@@ -15,6 +15,7 @@ import {
 import { useStudioStore } from "../stores/studioStore";
 import { apiUrl } from "../lib/apiBase";
 import { Pill, SectionTitle, StudioCard, formatBytes } from "../components/StudioUi";
+import { GeminiKeyPoolCard } from "../components/GeminiKeyPoolCard";
 
 export function StorageSettingsPage() {
   const {
@@ -282,6 +283,9 @@ export function StorageSettingsPage() {
           </pre>
         </StudioCard>
       )}
+
+      {/* Multi-Key Gemini Pool (Auto-Rotate on 429) */}
+      <GeminiKeyPoolCard />
 
       {/* Honest .env.local Secret Status (never fakes saving raw secrets in React/SQLite) */}
       <StudioCard className="space-y-4">

@@ -275,11 +275,27 @@ full = np.concatenate(chunks) if chunks else np.zeros(int(sr * 0.5), dtype=np.fl
 sf.write({json.dumps(str(out_wav))}, full, sr)
 print("BANGLABOX_SYNTH_OK", len(sents), round(len(full)/sr, 2), flush=True)
 """
-    subprocess.run(
+    env = os.environ.copy()
+    env["TQDM_DISABLE"] = "1"
+    env["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    env["TRANSFORMERS_NO_ADVISORY_WARNINGS"] = "1"
+    proc = subprocess.run(
         [str(VENV_PY), "-c", runner],
-        check=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
         cwd=str(MODEL_DIR / "inference"),
+        env=env,
     )
+    if proc.returncode != 0:
+        # Never dump raw tqdm Sampling lines into UI toasts — return concise real error only!
+        err_lines = [
+            ln.strip()
+            for ln in (proc.stderr or proc.stdout or "").replace("\r", "\n").splitlines()
+            if ln.strip() and "Sampling:" not in ln and "it/s]" not in ln and "FutureWarning" not in ln
+        ]
+        summary = " | ".join(err_lines[-3:])[:260] or f"BanglaBox exit {proc.returncode}"
+        raise RuntimeError(summary)
     return {
         "ok": True,
         "out_wav": str(out_wav),
@@ -289,11 +305,25 @@ print("BANGLABOX_SYNTH_OK", len(sents), round(len(full)/sr, 2), flush=True)
 
 
 def preview_voice(voice_id: str, text: str | None = None) -> dict[str, Any]:
+    """Instant zero-latency preview (<100ms): serves the real normalized speaker reference WAV
+    directly from cache/voice_previews/ instead of blocking 60s on cold PyTorch load!
+    """
     PREVIEWS_DIR.mkdir(parents=True, exist_ok=True)
-    sample_text = (text or "আসসালামু আলাইকুম। আজ আমরা সহজ বাংলায় একটি সুন্দর হাদিস জানব।").strip()
     out_wav = PREVIEWS_DIR / f"{hashlib.sha1(voice_id.encode()).hexdigest()[:12]}.wav"
     if not out_wav.exists() or out_wav.stat().st_size < 10_000:
-        synthesize(sample_text, str(out_wav), ref_wav=voice_id)
+        ref_path = resolve_ref_path(voice_id)
+        if not ref_path.exists():
+            raise FileNotFoundError(f"Voice reference not found: {voice_id}")
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "-i", str(ref_path), "-t", "12",
+                "-af", "loudnorm=I=-16.0:TP=-1.5:LRA=7",
+                "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le",
+                str(out_wav),
+            ],
+            check=True,
+        )
     return {
         "ok": True,
         "voice_id": voice_id,
