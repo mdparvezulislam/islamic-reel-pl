@@ -9,6 +9,7 @@ import {
   FileText,
   Film,
   LayoutDashboard,
+  Link2,
   Mic,
   Settings as SettingsIcon,
   Sparkles,
@@ -48,6 +49,7 @@ const NAV_GROUPS: Array<{ key: "studio" | "production" | "system"; items: NavDef
   {
     key: "system",
     items: [
+      { id: "connections", icon: Link2 },
       { id: "models", icon: Cpu },
       { id: "settings", icon: SettingsIcon },
     ],

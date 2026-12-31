@@ -13,6 +13,7 @@ import { SceneStudioPage } from "./pages/SceneStudioPage";
 import { TimelineSubtitlesPage } from "./pages/TimelineSubtitlesPage";
 import { RenderQueuePage } from "./pages/RenderQueuePage";
 import { ModelManagerPage } from "./pages/ModelManagerPage";
+import { ConnectionsPage } from "./pages/ConnectionsPage";
 import { StorageSettingsPage } from "./pages/StorageSettingsPage";
 
 function isEditableElement(target: EventTarget | null): boolean {
@@ -129,6 +130,7 @@ export function App() {
           {activeRoute === "scene_studio" && <SceneStudioPage />}
           {activeRoute === "timeline" && <TimelineSubtitlesPage />}
           {activeRoute === "queue" && <RenderQueuePage />}
+          {activeRoute === "connections" && <ConnectionsPage />}
           {activeRoute === "models" && <ModelManagerPage />}
           {activeRoute === "settings" && <StorageSettingsPage />}
         </main>

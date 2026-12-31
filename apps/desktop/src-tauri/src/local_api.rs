@@ -709,6 +709,93 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
             ],
             None,
         ),
+        ("POST", "/api/publish/direct") => (
+            vec![
+                "publish-direct".into(),
+                "--job-id".into(),
+                sanitize_name(&json_str(&parsed_body, "jobId", "")),
+                "--platform".into(),
+                json_str(&parsed_body, "platform", "both"),
+                "--mode".into(),
+                json_str(&parsed_body, "mode", "draft"),
+                "--title".into(),
+                json_str(&parsed_body, "title", ""),
+                "--description".into(),
+                json_str(&parsed_body, "description", ""),
+                "--comment".into(),
+                json_str(&parsed_body, "comment", ""),
+            ],
+            None,
+        ),
+        ("POST", "/api/publish/connect-save") => (
+            vec![
+                "connect-save".into(),
+                "--key".into(),
+                json_str(&parsed_body, "key", ""),
+                "--value".into(),
+                json_str(&parsed_body, "value", ""),
+            ],
+            None,
+        ),
+        ("POST", "/api/env/save") => (
+            vec![
+                "env-save".into(),
+                "--key".into(),
+                json_str(&parsed_body, "key", ""),
+                "--value".into(),
+                json_str(&parsed_body, "value", ""),
+            ],
+            None,
+        ),
+        ("GET", "/api/telegram/status") => (vec!["tg-verify".into()], None),
+        ("POST", "/api/telegram/discover") => (vec!["tg-discover".into()], None),
+        ("POST", "/api/telegram/test") => {
+            let mut a = vec!["tg-test-msg".into()];
+            let t = json_str(&parsed_body, "text", "");
+            if !t.is_empty() {
+                a.push("--text".into());
+                a.push(t);
+            }
+            (a, None)
+        }
+        ("POST", "/api/telegram/backup") => (vec!["tg-backup".into()], None),
+        ("POST", "/api/telegram/send-export") => (
+            vec![
+                "tg-send-export".into(),
+                "--job-id".into(),
+                sanitize_name(&json_str(&parsed_body, "jobId", "")),
+            ],
+            None,
+        ),
+        ("GET", "/api/automation/status") => (vec!["auto-status".into()], None),
+        ("POST", "/api/automation/start") => {
+            let mut a = vec![
+                "auto-start".into(),
+                "--count".into(),
+                json_str(&parsed_body, "count", "10"),
+            ];
+            if parsed_body.get("sendTelegram").and_then(|v| v.as_bool()) == Some(false) {
+                a.push("--no-telegram".into());
+            }
+            if parsed_body.get("backupDb").and_then(|v| v.as_bool()) == Some(false) {
+                a.push("--no-backup".into());
+            }
+            (a, None)
+        }
+        ("POST", "/api/automation/pause") => (vec!["auto-pause".into()], None),
+        ("POST", "/api/automation/schedule") => (
+            vec![
+                "auto-install-schedule".into(),
+                "--hour".into(),
+                json_str(&parsed_body, "hour", "2"),
+                "--minute".into(),
+                json_str(&parsed_body, "minute", "0"),
+                "--count".into(),
+                json_str(&parsed_body, "count", "10"),
+            ],
+            None,
+        ),
+        ("POST", "/api/automation/unschedule") => (vec!["auto-remove-schedule".into()], None),
         ("POST", "/api/exports/delete") => (
             vec![
                 "delete-export".into(),

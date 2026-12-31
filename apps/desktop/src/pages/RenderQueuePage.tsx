@@ -1,7 +1,9 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   CheckCircle2,
+  Copy,
   Download,
+  ExternalLink,
   Film,
   FolderOpen,
   Loader2,
@@ -12,10 +14,15 @@ import {
   Wand2,
   X,
 } from "lucide-react";
-import { useStudioStore } from "../stores/studioStore";
 import { apiUrl } from "../lib/apiBase";
 import { PosterVideo } from "../components/PosterVideo";
+import { useStudioStore, type VaultExportItem } from "../stores/studioStore";
 import { EmptyState, Pill, SectionTitle, StudioCard, formatBytes } from "../components/StudioUi";
+
+interface FbPage {
+  id: string;
+  name: string;
+}
 
 interface PublishDiag {
   publish_mode: string;
@@ -24,7 +31,15 @@ interface PublishDiag {
   youtube_client_secrets_exists: boolean;
   youtube_refresh_token_present: boolean;
   missing_for_live: string[];
-  facebook_health?: { status: string; name?: string; token_hint?: string };
+  facebook_health?: { status: string; name?: string; token_hint?: string; pages?: FbPage[] };
+}
+
+interface PublishResultRow {
+  status: string;
+  platform: string;
+  url?: string;
+  error?: string;
+  idempotency_key?: string;
 }
 
 export function RenderQueuePage() {
@@ -36,17 +51,33 @@ export function RenderQueuePage() {
     publishAttempts,
     pipelineJobs,
     isBusyAction,
+    hydrateFromVault,
     runOneClickReel,
-    createPublishDraft,
     deleteExportLive,
     cleanupBrokenExports,
     openVaultPath,
     setNotice,
+    setActiveRoute,
   } = useStudioStore();
 
   const [qaModal, setQaModal] = useState<{ jobId: string; url: string } | null>(null);
   const [diag, setDiag] = useState<PublishDiag | null>(null);
   const [checkingFb, setCheckingFb] = useState(false);
+  const [sendingTgJob, setSendingTgJob] = useState<string | null>(null);
+
+  // Inline two-step confirm (works 100% in Web & macOS Tauri WKWebView where window.confirm is blocked!)
+  const [confirmDeleteJob, setConfirmDeleteJob] = useState<string | null>(null);
+  const [confirmCleanup, setConfirmCleanup] = useState(false);
+
+  // Direct Publish modal state
+  const [pubTarget, setPubTarget] = useState<VaultExportItem | null>(null);
+  const [pubPlatform, setPubPlatform] = useState<"facebook" | "youtube" | "both" | "kit">("facebook");
+  const [pubMode, setPubMode] = useState<"draft" | "live">("draft");
+  const [pubTitle, setPubTitle] = useState("");
+  const [pubDesc, setPubDesc] = useState("");
+  const [pubComment, setPubComment] = useState("");
+  const [publishing, setPublishing] = useState(false);
+  const [pubResults, setPubResults] = useState<PublishResultRow[] | null>(null);
 
   const targetHadith =
     hadiths.find((h) => h.id === selectedHadithId) ??
@@ -63,10 +94,11 @@ export function RenderQueuePage() {
         const json = await res.json();
         setDiag(json);
         if (verifyFb && json.facebook_health) {
+          const pagesCount = json.facebook_health.pages?.length ?? 0;
           setNotice(
             json.facebook_health.status === "ok"
-              ? `Facebook token valid: ${json.facebook_health.name} (${json.facebook_health.token_hint})`
-              : `Facebook token check: ${json.facebook_health.status}`,
+              ? `Facebook connected: ${json.facebook_health.name} (${pagesCount} page${pagesCount === 1 ? "" : "s"} ready).`
+              : `Facebook check: ${json.facebook_health.status}`,
             json.facebook_health.status === "ok" ? "success" : "error"
           );
         }
@@ -76,39 +108,226 @@ export function RenderQueuePage() {
     }
   };
 
+  useEffect(() => {
+    void handleCheckPublish(false);
+  }, []);
+
+  const connectFacebookPage = async (pageId: string, pageName: string) => {
+    const res = await fetch(apiUrl("/api/publish/connect-save"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key: "META_PAGE_ID", value: pageId }),
+    });
+    if (res.ok) {
+      setNotice(`Connected Facebook Page: ${pageName} (${pageId}).`, "success");
+      await handleCheckPublish(true);
+      await hydrateFromVault(true);
+    }
+  };
+
+  const openPublishModal = (exp: VaultExportItem) => {
+    const h = hadiths.find((x) => x.id === exp.hadith_id) ?? targetHadith;
+    const title = h
+      ? `${h.book_name_bn} — হাদিস নং ${h.hadith_number} #Shorts`
+      : `${exp.job_id} #Shorts`;
+    const desc = h
+      ? `${h.spoken_script_bn || h.bangla_translation}\n\nসূত্র: ${h.book_name_bn}, হাদিস ${h.hadith_number} · ${h.grade} (${h.grade_source})\n#Hadith #BanglaHadith #IslamicReels #Shorts`
+      : `#Hadith #BanglaHadith #IslamicReels`;
+    const comment = h
+      ? `${h.arabic_text}\n\n${h.bangla_translation}\n\nসূত্র: ${h.book_name_bn}, হাদিস ${h.hadith_number} · ${h.grade} (${h.grade_source})`
+      : "";
+    setPubTarget(exp);
+    setPubTitle(title);
+    setPubDesc(desc);
+    setPubComment(comment);
+    setPubResults(null);
+    setPubPlatform("facebook");
+    setPubMode("draft");
+  };
+
+  const executePublish = async () => {
+    if (!pubTarget) return;
+    setPublishing(true);
+    setPubResults(null);
+    try {
+      const res = await fetch(apiUrl("/api/publish/direct"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          jobId: pubTarget.job_id,
+          platform: pubPlatform,
+          mode: pubMode,
+          title: pubTitle,
+          description: pubDesc,
+          comment: pubComment,
+        }),
+      });
+      const json = await res.json();
+      setPubResults(json.results || []);
+      await hydrateFromVault(true);
+      setNotice(
+        json.ok
+          ? pubMode === "live"
+            ? `Published ${pubTarget.job_id} to ${pubPlatform}!`
+            : `Draft staged cleanly for ${pubTarget.job_id} (${pubPlatform}).`
+          : `Some publish step returned an error — check modal details.`,
+        json.ok ? "success" : "error"
+      );
+    } catch (err) {
+      setNotice(`Publish failed: ${err instanceof Error ? err.message : String(err)}`, "error");
+    } finally {
+      setPublishing(false);
+    }
+  };
+
+  const handleSendTelegram = async (jobId: string) => {
+    setSendingTgJob(jobId);
+    try {
+      const res = await fetch(apiUrl("/api/telegram/send-export"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId }),
+      });
+      const json = await res.json();
+      if (json.ok) {
+        setNotice(`Sent ${jobId} full video + Arabic comment to Telegram!`, "success");
+      } else {
+        setNotice(json.error || "Telegram send failed — check Connections & Auto.", "error");
+      }
+    } finally {
+      setSendingTgJob(null);
+    }
+  };
+
   return (
     <div className="space-y-5">
-      {/* Rendered Exports */}
+      {/* Live Social Platform Connections Card */}
       <StudioCard className="space-y-4">
         <SectionTitle
-          title={`Rendered Exports & QA Proofs (${vaultExports.length})`}
-          subtitle="Stored in your protected local Vault. Streaming uses HTTP 206 byte ranges with poster previews."
+          title="Social Publishing Connections"
+          subtitle="Verify and connect Facebook Reels, YouTube Shorts, Telegram Bot, and Instagram/TikTok export kits."
           action={
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  const msg = cleanupPreview?.count
-                    ? `Clean ${cleanupPreview.count} broken/orphan video folder(s) and Tier-2 cache? (All valid MP4s stay safe.)`
-                    : "Clean Tier-2 cache & any empty/broken export folders? (All valid MP4s stay safe.)";
-                  if (window.confirm(msg)) void cleanupBrokenExports();
-                }}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-control text-xs font-medium border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated text-studio-text"
+                onClick={() => setActiveRoute("connections")}
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-semibold border border-studio-accent text-studio-accent bg-studio-accent-soft hover:bg-studio-elevated"
               >
-                <Trash2 className="w-3.5 h-3.5 text-studio-warning" />
-                <span>
-                  Cleanup{cleanupPreview && cleanupPreview.count > 0 ? ` (${cleanupPreview.count})` : ""}
-                </span>
+                <span>Connections &amp; Auto</span>
               </button>
               <button
                 type="button"
                 disabled={checkingFb}
                 onClick={() => void handleCheckPublish(true)}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-control text-xs font-medium border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated"
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-medium border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated"
               >
                 {checkingFb ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <ShieldCheck className="w-3.5 h-3.5 text-studio-verified" />}
-                <span>Check FB &amp; YT</span>
+                <span>Test &amp; Discover Pages</span>
               </button>
+            </div>
+          }
+        />
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {/* Facebook Reels */}
+          <div className="p-3.5 rounded-control bg-studio-elevated border border-studio-border space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-studio-text">Facebook Reels (v27.0)</span>
+              <Pill tone={diag?.facebook_token_present && diag?.facebook_page_id_set ? "verified" : "warning"}>
+                {diag?.facebook_token_present && diag?.facebook_page_id_set ? "Ready" : "Setup"}
+              </Pill>
+            </div>
+            <p className="text-[11px] text-studio-muted">
+              {diag?.facebook_page_id_set
+                ? "Page ID & Token configured. Auto-posts verbatim Arabic first comment."
+                : "Click Test & Discover Pages to select your authorized Facebook Page."}
+            </p>
+            {diag?.facebook_health?.pages && diag.facebook_health.pages.length > 0 && (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {diag.facebook_health.pages.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => void connectFacebookPage(p.id, p.name)}
+                    className="min-h-[28px] px-2.5 rounded-control text-[11px] font-medium bg-studio-surface border border-studio-border hover:border-studio-accent text-studio-text"
+                  >
+                    Use: {p.name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* YouTube Shorts */}
+          <div className="p-3.5 rounded-control bg-studio-elevated border border-studio-border space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-studio-text">YouTube Shorts (v3)</span>
+              <Pill tone={diag?.youtube_refresh_token_present ? "verified" : "warning"}>
+                {diag?.youtube_refresh_token_present ? "Ready" : "Needs OAuth"}
+              </Pill>
+            </div>
+            <p className="text-[11px] text-studio-muted">
+              {diag?.youtube_refresh_token_present
+                ? "Resumable Education-category (27) upload ready."
+                : diag?.youtube_client_secrets_exists
+                  ? "client_secret.json found. Add YOUTUBE_REFRESH_TOKEN in .env.local after 1-time OAuth."
+                  : "Add YOUTUBE_CLIENT_SECRETS_PATH & YOUTUBE_REFRESH_TOKEN in .env.local."}
+            </p>
+          </div>
+
+          {/* Instagram / TikTok / X */}
+          <div className="p-3.5 rounded-control bg-studio-elevated border border-studio-border space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-studio-text">Instagram / TikTok / X</span>
+              <Pill tone="accent">Export Kit</Pill>
+            </div>
+            <p className="text-[11px] text-studio-muted">
+              1-click copyable Bangla caption + Arabic reference comment + direct MP4/SRT download.
+            </p>
+          </div>
+        </div>
+      </StudioCard>
+
+      {/* Rendered Exports */}
+      <StudioCard className="space-y-4">
+        <SectionTitle
+          title={`Rendered Exports & QA Proofs (${vaultExports.length})`}
+          subtitle="Deleting a video removes its MP4, WAV, SRT, poster, QA proof, outbox draft, and SQLite log rows cleanly."
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              {confirmCleanup ? (
+                <div className="inline-flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmCleanup(false);
+                      void cleanupBrokenExports();
+                    }}
+                    className="min-h-[36px] px-3 rounded-control text-xs font-semibold bg-studio-danger text-white"
+                  >
+                    Confirm Cleanup
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmCleanup(false)}
+                    className="min-h-[36px] px-2.5 rounded-control text-xs border border-studio-border text-studio-muted"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmCleanup(true)}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-control text-xs font-medium border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated text-studio-text"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-studio-warning" />
+                  <span>
+                    Cleanup{cleanupPreview && cleanupPreview.count > 0 ? ` (${cleanupPreview.count})` : ""}
+                  </span>
+                </button>
+              )}
+
               {targetHadith && (
                 <button
                   type="button"
@@ -124,33 +343,11 @@ export function RenderQueuePage() {
           }
         />
 
-        {diag && (
-          <div className="p-3 rounded-control bg-studio-elevated text-xs flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2">
-              <Pill tone="accent">Mode: {diag.publish_mode.toUpperCase()}</Pill>
-              <Pill tone={diag.facebook_token_present ? "verified" : "warning"}>
-                FB Token {diag.facebook_token_present ? "OK" : "Missing"}
-              </Pill>
-              <Pill tone={diag.facebook_page_id_set ? "verified" : "warning"}>
-                FB Page ID {diag.facebook_page_id_set ? "Set" : "Missing"}
-              </Pill>
-              <Pill tone={diag.youtube_refresh_token_present ? "verified" : "warning"}>
-                YT Token {diag.youtube_refresh_token_present ? "Ready" : "Pending OAuth"}
-              </Pill>
-            </div>
-            {diag.missing_for_live.length > 0 && (
-              <span className="font-mono text-[11px] text-studio-muted">
-                Missing for live: {diag.missing_for_live.join(", ")}
-              </span>
-            )}
-          </div>
-        )}
-
         {vaultExports.length === 0 ? (
           <EmptyState
             icon={<Film className="w-5 h-5" />}
             title="No rendered exports yet"
-            description="Select a locked Hadith and click Render to produce a 1080×1920 VideoToolbox MP4 with its 16-frame QA proof."
+            description="Select a Hadith and click Render to produce a 35–55s natural Bangladeshi Bangla 9:16 cinema Reel."
           />
         ) : (
           <div className="space-y-4">
@@ -159,7 +356,6 @@ export function RenderQueuePage() {
                 key={exp.job_id}
                 className="p-4 rounded-card bg-studio-elevated border border-studio-border grid grid-cols-1 lg:grid-cols-12 gap-4 items-start"
               >
-                {/* Media Preview */}
                 <div className="lg:col-span-5 grid grid-cols-2 gap-3">
                   <div className="aspect-[9/16] rounded-control overflow-hidden bg-black border border-studio-border">
                     <PosterVideo
@@ -190,7 +386,6 @@ export function RenderQueuePage() {
                   )}
                 </div>
 
-                {/* Details & Actions */}
                 <div className="lg:col-span-7 flex flex-col justify-between gap-4">
                   <div className="space-y-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -199,7 +394,11 @@ export function RenderQueuePage() {
                       </h3>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <Pill tone="verified">{formatBytes(exp.mp4_bytes)}</Pill>
-                        {exp.duration_sec && <Pill tone="neutral">{exp.duration_sec}s</Pill>}
+                        {exp.duration_sec && (
+                          <Pill tone={exp.duration_sec < 28 ? "warning" : "neutral"}>
+                            {exp.duration_sec}s
+                          </Pill>
+                        )}
                         {exp.beat_count ? <Pill tone="neutral">{exp.beat_count} beats</Pill> : null}
                       </div>
                     </div>
@@ -208,13 +407,30 @@ export function RenderQueuePage() {
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => openPublishModal(exp)}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3.5 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover"
+                    >
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Publish Reel</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={sendingTgJob === exp.job_id}
+                      onClick={() => void handleSendTelegram(exp.job_id)}
+                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-control text-xs font-medium border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated text-studio-text disabled:opacity-50"
+                    >
+                      {sendingTgJob === exp.job_id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5 text-studio-verified" />}
+                      <span>Telegram</span>
+                    </button>
                     <a
                       href={`${exp.mp4_url}?download=1`}
                       className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-control text-xs font-medium border border-studio-border bg-studio-surface hover:bg-studio-elevated text-studio-text"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Download MP4</span>
+                      <span>MP4</span>
                     </a>
                     {exp.srt_url && (
                       <a
@@ -232,30 +448,42 @@ export function RenderQueuePage() {
                         className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-control text-xs font-medium border border-studio-border bg-studio-surface hover:bg-studio-elevated text-studio-text"
                       >
                         <FolderOpen className="w-3.5 h-3.5" />
-                        <span>Show in Finder</span>
+                        <span>Finder</span>
                       </button>
                     )}
-                    <button
-                      type="button"
-                      onClick={() => void createPublishDraft(exp.job_id, "both")}
-                      className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Stage Draft Bundle</span>
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Delete export ${exp.job_id}`}
-                      onClick={() => {
-                        if (window.confirm(`Delete rendered export "${exp.job_id}" and its QA proof?`)) {
-                          void deleteExportLive(exp.job_id);
-                        }
-                      }}
-                      className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-control text-xs text-studio-muted hover:text-studio-danger hover:bg-studio-danger-soft ml-auto"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Delete</span>
-                    </button>
+
+                    {/* Inline two-step Delete (NO window.confirm!) */}
+                    {confirmDeleteJob === exp.job_id ? (
+                      <div className="inline-flex items-center gap-1.5 ml-auto">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmDeleteJob(null);
+                            void deleteExportLive(exp.job_id);
+                          }}
+                          className="min-h-[36px] px-3 rounded-control text-xs font-semibold bg-studio-danger text-white"
+                        >
+                          Confirm Delete
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteJob(null)}
+                          className="min-h-[36px] px-2.5 rounded-control text-xs border border-studio-border bg-studio-surface text-studio-muted"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        aria-label={`Delete export ${exp.job_id}`}
+                        onClick={() => setConfirmDeleteJob(exp.job_id)}
+                        className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-control text-xs text-studio-danger hover:bg-studio-danger-soft ml-auto"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    )}
                   </div>
                 </div>
               </article>
@@ -264,17 +492,15 @@ export function RenderQueuePage() {
         )}
       </StudioCard>
 
-      {/* Idempotent Publish Outbox + Pipeline Logs */}
+      {/* Outbox + Stage Log */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
         <StudioCard className="space-y-3">
           <SectionTitle
-            title={`Idempotent Publish Outbox (${publishAttempts.length})`}
-            subtitle="SHA-256 idempotency_key prevents accidental double-posting across YouTube & Facebook."
+            title={`Publish History & Outbox (${publishAttempts.length})`}
+            subtitle="SHA-256 idempotency_key prevents duplicate uploads."
           />
           {publishAttempts.length === 0 ? (
-            <p className="text-xs text-studio-muted py-2">
-              Click <strong>Stage Draft Bundle</strong> on any export to create a draft JSON bundle with Arabic first-comment metadata.
-            </p>
+            <p className="text-xs text-studio-muted py-2">No publish attempts yet.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs min-w-[420px]">
@@ -291,11 +517,11 @@ export function RenderQueuePage() {
                     <tr key={p.idempotency_key}>
                       <td className="py-2 pr-2 font-mono text-studio-text">{p.job_id}</td>
                       <td className="py-2 px-2 uppercase font-mono text-[11px] text-studio-muted">{p.platform}</td>
-                      <td className="py-2 px-2 font-mono text-[11px] text-studio-subtle">
-                        {p.idempotency_key.slice(0, 10)}…
-                      </td>
+                      <td className="py-2 px-2 font-mono text-[11px] text-studio-subtle">{p.idempotency_key.slice(0, 10)}…</td>
                       <td className="py-2 pl-2 text-right">
-                        <Pill tone={p.status === "CONFIRMED" ? "verified" : "accent"}>{p.status}</Pill>
+                        <Pill tone={p.status === "CONFIRMED" ? "verified" : p.status === "FAILED" ? "danger" : "accent"}>
+                          {p.status}
+                        </Pill>
                       </td>
                     </tr>
                   ))}
@@ -335,6 +561,176 @@ export function RenderQueuePage() {
         </StudioCard>
       </div>
 
+      {/* Direct Publish Modal */}
+      {pubTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={`Publish ${pubTarget.job_id}`}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4"
+          style={{ backgroundColor: "var(--studio-backdrop)" }}
+          onClick={() => setPubTarget(null)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-card border border-studio-border bg-studio-surface shadow-studio-pop p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-2 pb-2 border-b border-studio-border">
+              <div>
+                <h3 className="text-sm font-semibold text-studio-text">Direct Publish · {pubTarget.job_id}</h3>
+                <p className="text-[11px] text-studio-muted">
+                  Choose platform, review Bangla caption &amp; verbatim Arabic first comment, then test Draft or publish Live.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close publish dialog"
+                onClick={() => setPubTarget(null)}
+                className="p-1.5 rounded hover:bg-studio-elevated text-studio-muted"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+              {([
+                ["facebook", "Facebook Reel"],
+                ["youtube", "YouTube Short"],
+                ["both", "FB + YouTube"],
+                ["kit", "IG / TikTok Kit"],
+              ] as const).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setPubPlatform(id)}
+                  className={`min-h-[38px] px-2.5 rounded-control text-xs font-semibold border ${
+                    pubPlatform === id
+                      ? "bg-studio-accent-soft border-studio-accent text-studio-accent"
+                      : "bg-studio-elevated border-transparent text-studio-muted hover:text-studio-text"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex items-center gap-2 text-xs">
+              <button
+                type="button"
+                onClick={() => setPubMode("draft")}
+                className={`min-h-[32px] px-3 rounded-control font-medium border ${
+                  pubMode === "draft"
+                    ? "bg-studio-verified-soft border-studio-verified text-studio-verified"
+                    : "bg-studio-surface border-studio-border text-studio-muted"
+                }`}
+              >
+                Safe Draft Check
+              </button>
+              <button
+                type="button"
+                onClick={() => setPubMode("live")}
+                className={`min-h-[32px] px-3 rounded-control font-medium border ${
+                  pubMode === "live"
+                    ? "bg-studio-danger-soft border-studio-danger text-studio-danger"
+                    : "bg-studio-surface border-studio-border text-studio-muted"
+                }`}
+              >
+                Live Publish Now
+              </button>
+            </div>
+
+            <div className="space-y-3">
+              <div className="space-y-1">
+                <label className="block text-xs font-medium text-studio-muted">Title (YouTube Shorts)</label>
+                <input
+                  type="text"
+                  value={pubTitle}
+                  onChange={(e) => setPubTitle(e.target.value)}
+                  className="w-full min-h-[38px] px-3 rounded-control text-xs font-bangla bg-studio-bg border border-studio-border text-studio-text"
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between">
+                  <label className="block text-xs font-medium text-studio-muted">Caption / Description</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(pubDesc);
+                      setNotice("Caption copied for Instagram / TikTok / X.", "success");
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] text-studio-accent hover:underline"
+                  >
+                    <Copy className="w-3 h-3" /> Copy
+                  </button>
+                </div>
+                <textarea
+                  rows={4}
+                  value={pubDesc}
+                  onChange={(e) => setPubDesc(e.target.value)}
+                  className="w-full p-2.5 rounded-control text-xs font-bangla bg-studio-bg border border-studio-border text-studio-text"
+                />
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between">
+                  <label className="block text-xs font-medium text-studio-muted">First Comment (Verbatim Arabic + Source)</label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(pubComment);
+                      setNotice("Arabic reference comment copied.", "success");
+                    }}
+                    className="inline-flex items-center gap-1 text-[11px] text-studio-accent hover:underline"
+                  >
+                    <Copy className="w-3 h-3" /> Copy
+                  </button>
+                </div>
+                <textarea
+                  rows={3}
+                  value={pubComment}
+                  onChange={(e) => setPubComment(e.target.value)}
+                  className="w-full p-2.5 rounded-control text-xs font-bangla bg-studio-bg border border-studio-border text-studio-text"
+                />
+              </div>
+            </div>
+
+            {pubResults && (
+              <div className="space-y-1.5 p-3 rounded-control bg-studio-elevated border border-studio-border text-xs">
+                {pubResults.map((r, i) => (
+                  <div key={i} className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-mono uppercase font-semibold">{r.platform}: {r.status}</span>
+                    {r.url && (
+                      <a href={r.url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-studio-accent hover:underline">
+                        Open <ExternalLink className="w-3 h-3" />
+                      </a>
+                    )}
+                    {r.error && <span className="text-studio-danger break-all">{r.error}</span>}
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-studio-border">
+              <button
+                type="button"
+                onClick={() => setPubTarget(null)}
+                className="min-h-[38px] px-4 rounded-control text-xs border border-studio-border bg-studio-surface text-studio-text"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                disabled={publishing}
+                onClick={() => void executePublish()}
+                className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover disabled:opacity-50"
+              >
+                {publishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
+                <span>{pubMode === "live" ? "Publish Live Now" : "Verify & Stage Draft"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Fullscreen QA Contact Sheet Modal */}
       {qaModal && (
         <div
@@ -350,9 +746,7 @@ export function RenderQueuePage() {
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-studio-border">
-              <span className="font-mono text-xs font-semibold text-studio-text">
-                16-Frame QA Proof · {qaModal.jobId}
-              </span>
+              <span className="font-mono text-xs font-semibold text-studio-text">16-Frame QA Proof · {qaModal.jobId}</span>
               <button
                 type="button"
                 aria-label="Close QA proof"

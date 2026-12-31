@@ -19,6 +19,7 @@ import {
 import { UI_COPY } from "../i18n/translations";
 import { useStudioStore } from "../stores/studioStore";
 import { apiUrl } from "../lib/apiBase";
+import { BookIndexBar } from "../components/BookIndexBar";
 import { ReferenceBadge } from "../components/ReferenceBadge";
 import { EmptyState, Pill, StudioCard } from "../components/StudioUi";
 
@@ -47,6 +48,7 @@ export function HadithVaultPage() {
   const [scanPageOffset, setScanPageOffset] = useState(0);
   const [extractPageInput, setExtractPageInput] = useState("");
   const [editing, setEditing] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const [draftBn, setDraftBn] = useState("");
   const [draftAr, setDraftAr] = useState("");
@@ -107,6 +109,9 @@ export function HadithVaultPage() {
 
   return (
     <div className="space-y-4">
+      {/* Live Serial PDF Scan Progress Bar (RUNNING / PAUSED / Resume / Pause) */}
+      <BookIndexBar />
+
       {/* Compact Vault Action Bar */}
       <StudioCard className="p-3.5 sm:p-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -313,18 +318,36 @@ export function HadithVaultPage() {
                   <span className="hidden sm:inline">{showPdfScan ? "Hide Scan" : "Show Scan"}</span>
                 </button>
 
-                <button
-                  type="button"
-                  aria-label={`Delete Hadith ${selected.hadith_number}`}
-                  onClick={() => {
-                    if (window.confirm(`Delete Hadith #${selected.hadith_number} from SQLite?`)) {
-                      void deleteHadithRecord(selected.id);
-                    }
-                  }}
-                  className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] rounded-control text-studio-muted hover:text-studio-danger hover:bg-studio-danger-soft"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                </button>
+                {confirmDeleteId === selected.id ? (
+                  <div className="inline-flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmDeleteId(null);
+                        void deleteHadithRecord(selected.id);
+                      }}
+                      className="min-h-[32px] px-2.5 rounded-control text-xs font-semibold bg-studio-danger text-white"
+                    >
+                      Confirm
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmDeleteId(null)}
+                      className="min-h-[32px] px-2 rounded-control text-xs border border-studio-border text-studio-muted"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={`Delete Hadith ${selected.hadith_number}`}
+                    onClick={() => setConfirmDeleteId(selected.id)}
+                    className="inline-flex items-center justify-center min-w-[32px] min-h-[32px] rounded-control text-studio-muted hover:text-studio-danger hover:bg-studio-danger-soft"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             </div>
 

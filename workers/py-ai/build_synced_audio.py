@@ -311,12 +311,35 @@ def _expand_hadith_with_gemini(h: dict[str, Any], arabic_snippet: str) -> list[d
             f"মূল বাংলা অনুবাদ: {h['bangla_translation']}\n"
             f"সংরক্ষিত সহজ খসড়া: {h.get('spoken_script_bn') or ''}\n"
         )
-        resp = client.models.generate_content(
-            model="gemini-3.5-flash-lite",
-            contents=prompt,
-            config={"response_mime_type": "application/json"},
-        )
-        arr = json.loads(resp.text)
+        resp = None
+        last_err: Exception | None = None
+        for model_name in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.7-flash"):
+            for attempt in range(2):
+                try:
+                    resp = client.models.generate_content(
+                        model=model_name,
+                        contents=prompt,
+                        config={"response_mime_type": "application/json"},
+                    )
+                    if resp and getattr(resp, "text", None):
+                        break
+                except Exception as exc:
+                    last_err = exc
+                    msg = str(exc)
+                    if ("503" in msg or "429" in msg or "UNAVAILABLE" in msg) and attempt == 0:
+                        time.sleep(2.0)
+                        continue
+                    break
+            if resp and getattr(resp, "text", None):
+                break
+        if resp is None or not getattr(resp, "text", None):
+            if last_err:
+                print(f"[beat-expand] fallback after Gemini errors: {last_err}", flush=True)
+            return None
+        raw_text = resp.text.strip()
+        if raw_text.startswith("```"):
+            raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text).strip()
+        arr = json.loads(raw_text)
         if not isinstance(arr, list) or len(arr) < 5:
             return None
         scenes = ["scene1_arch.jpg", "scene1_arch.jpg", "scene3_quill.jpg", "scene2_scale.jpg", "scene2_scale.jpg", "scene3_quill.jpg", "scene4_oasis.jpg", "scene4_oasis.jpg"]

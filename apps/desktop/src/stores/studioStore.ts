@@ -850,7 +850,10 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Delete export failed");
       await get().hydrateFromVault(true);
-      set({ lastActionNotice: `Removed export ${jobId}.`, noticeTone: "info" });
+      set({
+        lastActionNotice: String(json.message || `Deleted export ${jobId} & cleaned storage.`),
+        noticeTone: "success",
+      });
     } catch (err) {
       set({
         lastActionNotice: `Delete export error: ${err instanceof Error ? err.message : String(err)}`,

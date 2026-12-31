@@ -1462,6 +1462,30 @@ def main() -> None:
     csv.add_argument("--key", required=True)
     csv.add_argument("--value", required=True)
 
+    esv = sub.add_parser("env-save")
+    esv.add_argument("--key", required=True)
+    esv.add_argument("--value", required=True)
+
+    sub.add_parser("tg-verify")
+    sub.add_parser("tg-discover")
+    ttm = sub.add_parser("tg-test-msg")
+    ttm.add_argument("--text", default="✅ Hadith Motion Studio (@islamicreel_plbot) connected!")
+    sub.add_parser("tg-backup")
+    tse = sub.add_parser("tg-send-export")
+    tse.add_argument("--job-id", required=True)
+
+    sub.add_parser("auto-status")
+    ast = sub.add_parser("auto-start")
+    ast.add_argument("--count", type=int, default=10)
+    ast.add_argument("--no-telegram", action="store_true")
+    ast.add_argument("--no-backup", action="store_true")
+    sub.add_parser("auto-pause")
+    ais = sub.add_parser("auto-install-schedule")
+    ais.add_argument("--hour", type=int, default=2)
+    ais.add_argument("--minute", type=int, default=0)
+    ais.add_argument("--count", type=int, default=10)
+    sub.add_parser("auto-remove-schedule")
+
     de = sub.add_parser("delete-export")
     de.add_argument("--job-id", required=True)
 
@@ -1573,6 +1597,39 @@ def main() -> None:
         out = cmd_publish_direct(args.job_id, args.platform, args.mode, args.title, args.description, args.comment)
     elif args.cmd == "connect-save":
         out = cmd_connect_save(args.key, args.value)
+    elif args.cmd == "env-save":
+        import telegram_bridge
+        out = telegram_bridge.save_env_key_secure(args.key, args.value)
+    elif args.cmd == "tg-verify":
+        import telegram_bridge
+        out = telegram_bridge.verify_telegram()
+    elif args.cmd == "tg-discover":
+        import telegram_bridge
+        out = telegram_bridge.discover_telegram_chats(auto_save_first=True)
+    elif args.cmd == "tg-test-msg":
+        import telegram_bridge
+        out = telegram_bridge.send_telegram_message(args.text)
+    elif args.cmd == "tg-backup":
+        import telegram_bridge
+        out = telegram_bridge.send_telegram_db_backup()
+    elif args.cmd == "tg-send-export":
+        import telegram_bridge
+        out = telegram_bridge.send_export_bundle_to_telegram(args.job_id)
+    elif args.cmd == "auto-status":
+        import daily_automation
+        out = daily_automation.read_status()
+    elif args.cmd == "auto-start":
+        import daily_automation
+        out = daily_automation.start_background(args.count, not args.no_telegram, not args.no_backup)
+    elif args.cmd == "auto-pause":
+        import daily_automation
+        out = daily_automation.request_pause()
+    elif args.cmd == "auto-install-schedule":
+        import daily_automation
+        out = daily_automation.install_launchd(args.hour, args.minute, args.count)
+    elif args.cmd == "auto-remove-schedule":
+        import daily_automation
+        out = daily_automation.uninstall_launchd()
     elif args.cmd == "delete-export":
         out = cmd_delete_export(args.job_id)
     elif args.cmd == "cleanup-exports":

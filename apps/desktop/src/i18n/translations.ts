@@ -11,6 +11,7 @@ export type StudioRoute =
   | "timeline"
   | "queue"
   | "models"
+  | "connections"
   | "settings";
 
 export const NAV_LABELS: Record<UiLocale, Record<StudioRoute, string>> = {
@@ -25,6 +26,7 @@ export const NAV_LABELS: Record<UiLocale, Record<StudioRoute, string>> = {
     timeline: "Timeline & SRT",
     queue: "Exports & Publish",
     models: "Model Manager",
+    connections: "Connections & Auto",
     settings: "Storage & Settings",
   },
   bn: {
@@ -38,6 +40,7 @@ export const NAV_LABELS: Record<UiLocale, Record<StudioRoute, string>> = {
     timeline: "টাইমলাইন ও সাবটাইটেল",
     queue: "এক্সপোর্ট ও পাবলিশ",
     models: "মডেল ম্যানেজার",
+    connections: "কানেকশন ও অটো",
     settings: "স্টোরেজ ও সেটিংস",
   },
 };

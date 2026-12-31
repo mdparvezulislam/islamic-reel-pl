@@ -310,6 +310,119 @@ function attachStudioMiddleware(
         return;
       }
 
+      if (req.method === "POST" && url.pathname === "/api/publish/direct") {
+        const body = await readJsonBody(req);
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps([
+          "publish-direct",
+          "--job-id", path.basename(String(body.jobId || "")),
+          "--platform", String(body.platform || "both"),
+          "--mode", String(body.mode || "draft"),
+          "--title", String(body.title || ""),
+          "--description", String(body.description || ""),
+          "--comment", String(body.comment || ""),
+        ], 240_000));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/publish/connect-save") {
+        const body = await readJsonBody(req);
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps([
+          "connect-save",
+          "--key", String(body.key || ""),
+          "--value", String(body.value || ""),
+        ]));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/env/save") {
+        const body = await readJsonBody(req);
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps([
+          "env-save",
+          "--key", String(body.key || ""),
+          "--value", String(body.value || ""),
+        ]));
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/telegram/status") {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store");
+        res.end(await runOps(["tg-verify"]));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/telegram/discover") {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(["tg-discover"]));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/telegram/test") {
+        const body = await readJsonBody(req);
+        const args = ["tg-test-msg"];
+        if (body.text) args.push("--text", String(body.text));
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(args));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/telegram/backup") {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(["tg-backup"], 120_000));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/telegram/send-export") {
+        const body = await readJsonBody(req);
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(["tg-send-export", "--job-id", path.basename(String(body.jobId || ""))], 240_000));
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/automation/status") {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store");
+        res.end(await runOps(["auto-status"]));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/automation/start") {
+        const body = await readJsonBody(req);
+        const args = ["auto-start", "--count", String(Math.max(1, Math.min(20, Number(body.count || 10))))];
+        if (body.sendTelegram === false) args.push("--no-telegram");
+        if (body.backupDb === false) args.push("--no-backup");
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(args));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/automation/pause") {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(["auto-pause"]));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/automation/schedule") {
+        const body = await readJsonBody(req);
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps([
+          "auto-install-schedule",
+          "--hour", String(Math.max(0, Math.min(23, Number(body.hour ?? 2)))),
+          "--minute", String(Math.max(0, Math.min(59, Number(body.minute ?? 0)))),
+          "--count", String(Math.max(1, Math.min(20, Number(body.count ?? 10)))),
+        ]));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/automation/unschedule") {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(["auto-remove-schedule"]));
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/api/exports/delete") {
         const body = await readJsonBody(req);
         res.setHeader("Content-Type", "application/json; charset=utf-8");

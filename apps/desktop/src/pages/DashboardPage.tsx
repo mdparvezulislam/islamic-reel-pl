@@ -13,6 +13,7 @@ import {
   Wand2,
 } from "lucide-react";
 import { useStudioStore, type StudioRoute } from "../stores/studioStore";
+import { BookIndexBar } from "../components/BookIndexBar";
 import { PosterVideo } from "../components/PosterVideo";
 import { DemoBanner, EmptyState, Pill, SectionTitle, StudioCard, formatBytes } from "../components/StudioUi";
 import { UI_COPY } from "../i18n/translations";
@@ -135,6 +136,9 @@ export function DashboardPage() {
           </div>
         </div>
       </section>
+
+      {/* Live Serial PDF Scan Progress Bar */}
+      <BookIndexBar compact />
 
       {/* Interactive 6-Stage Pipeline Stepper */}
       <StudioCard className="space-y-3">
