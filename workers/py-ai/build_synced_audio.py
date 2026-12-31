@@ -34,6 +34,8 @@ import time
 from typing import Any
 
 from spoken_bangla_style import simplify_bookish_bangla
+import live_scene_svgs
+import progress_log
 import visual_assets
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -55,21 +57,25 @@ def load_env_local() -> None:
         os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
 
 
-def report_progress(active: bool, pct: int, stage: str, detail: str, start_ts: float, job_id: str) -> None:
-    payload = {
-        "active": active,
-        "job_id": job_id,
-        "pct": max(0, min(100, int(pct))),
-        "stage": stage,
-        "detail": detail,
-        "elapsed_sec": round(time.time() - start_ts, 1),
-        "updated_at": time.time(),
-    }
-    try:
-        PROGRESS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        PROGRESS_FILE.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    except Exception:
-        pass
+def report_progress(
+    active: bool,
+    pct: int,
+    stage: str,
+    detail: str,
+    start_ts: float,
+    job_id: str,
+    status: str = "active",
+    voice_model: str | None = None,
+    scenes_selected: list[str] | None = None,
+    live_svgs_selected: list[str] | None = None,
+    error_detail: str | None = None,
+) -> None:
+    progress_log.push_progress(
+        active=active, pct=pct, stage=stage, detail=detail,
+        start_ts=start_ts, job_id=job_id, status=status,
+        voice_model=voice_model, scenes_selected=scenes_selected,
+        live_svgs_selected=live_svgs_selected, error_detail=error_detail,
+    )
     print(f"[{pct:3d}%] {stage}: {detail}", file=sys.stderr, flush=True)
 
 
@@ -154,6 +160,7 @@ def _attach_dynamic_visuals(beats: list[dict[str, Any]], h: dict[str, Any]) -> l
             if role == "closing":
                 b["mood"] = "dawn_finale"
         beat_themes = visual_assets.classify_hadith_themes("", text_for_match)
+        b["live_svg"] = live_scene_svgs.pick_live_svg(b.get("fx_preset", "god_rays"), index=i)
         if not b.get("icon") or b.get("icon") in ("book", "quill", "scale_one", "crescent"):
             b["icon"] = visual_assets.match_icon_for_themes(
                 [t for t in beat_themes if t != "riyadus-saleheen"] or htags, index=i
@@ -757,29 +764,57 @@ def build_audio_for_hadith(
             # Round 2: Fall back cleanly to fast single-voice `gemini-3.8-flash-lite-tts` across ALL keys.
             # NEVER silently hijack `auto` into a 15-minute CPU BanglaBox freeze at 13%!
             last_gem_exc: Exception | None = None
+            attempt_notes: list[str] = []
+            progress_log.reset_progress(job_id, t0)
+            chosen_scenes = sorted({b.get("scene", "") for b in beats if b.get("scene")})
+            chosen_svgs = sorted({b.get("live_svg", "") for b in beats if b.get("live_svg")})
+            report_progress(
+                True, 8, "Assets Selected",
+                f"{len(chosen_scenes)} plates + {len(chosen_svgs)} live SVGs + {len(beats)} animated icons ready",
+                t0, job_id, status="ok", scenes_selected=chosen_scenes, live_svgs_selected=chosen_svgs,
+            )
             for model_cand in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
+                short_m = model_cand.replace("gemini-3.8-", "")
                 for kidx, api_k in enumerate(keys):
                     try:
                         report_progress(
-                            True, 12, f"Bangla Voice ({model_cand.replace('gemini-3.8-', '')})",
-                            f"Key #{kidx+1}/{len(keys)} · single {voice_name} take", t0, job_id,
+                            True, 12, f"Bangla Voice ({short_m})",
+                            f"Trying Key #{kidx+1}/{len(keys)} · single {voice_name} take",
+                            t0, job_id, voice_model=f"{model_cand} · Key #{kidx+1}",
                         )
                         kc = genai.Client(api_key=api_k, http_options={"api_version": "v1beta"})
                         used = synthesize_chunk_verified(
                             kc, joined_script, full_raw, voice_name=voice_name, locked_model=model_cand
                         )
+                        report_progress(
+                            True, 26, "Voice Synthesized",
+                            f"Success via {used} (Key #{kidx+1} · {voice_name})",
+                            t0, job_id, status="ok", voice_model=f"{used} · Key #{kidx+1} ({voice_name})",
+                        )
                         break
                     except Exception as exc:
                         last_gem_exc = exc
+                        short_err = "429 Quota" if "429" in str(exc) else ("503 Busy" if "503" in str(exc) else str(exc)[:70])
+                        attempt_notes.append(f"{short_m} key#{kidx+1}: {short_err}")
+                        report_progress(
+                            True, 14, f"Key #{kidx+1} {short_err}",
+                            f"{short_m} rotating to next healthy key…",
+                            t0, job_id, status="warn",
+                        )
                         print(f"[tts-rotate] {model_cand} key#{kidx+1} failed: {str(exc)[:110]}", flush=True)
                 if used:
                     break
             if not used:
-                raise RuntimeError(
-                    "All Gemini TTS keys/models are currently rate-limited (429/503). "
-                    "Please add/refresh a Gemini key or explicitly choose BanglaBox Local in Voice Settings. "
-                    f"Last error: {str(last_gem_exc)[:160]}"
+                detail_msg = (
+                    "All Gemini TTS keys hit temporary limits: "
+                    + ", ".join(attempt_notes)
+                    + ". Retry in a moment or add another Gemini key in Connections."
                 )
+                report_progress(
+                    False, 0, "Voice Failed", detail_msg, t0, job_id,
+                    status="error", error_detail=detail_msg,
+                )
+                raise RuntimeError(detail_msg)
         locked_model = used
         providers_used = [used] * len(beats)
 

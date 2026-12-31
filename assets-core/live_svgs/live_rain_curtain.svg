@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="1080" height="1920"><defs>
+      <linearGradient id="lv-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#FFEBB4" stop-opacity="0.45"/>
+        <stop offset="100%" stop-color="#C89136" stop-opacity="0.06"/>
+      </linearGradient>
+      <linearGradient id="lv-mist" x1="0%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#F6E9CE" stop-opacity="0.22"/>
+        <stop offset="100%" stop-color="#F6E9CE" stop-opacity="0"/>
+      </linearGradient>
+    </defs><g stroke="rgba(220,236,248,0.28)" stroke-width="1.8" stroke-linecap="round"><line x1="160" y1="80" x2="145" y2="170"/><line x1="420" y1="220" x2="405" y2="320"/><line x1="760" y1="120" x2="745" y2="230"/><line x1="920" y1="300" x2="905" y2="410"/></g></svg>

@@ -333,9 +333,22 @@ async fn run_ops(ctx: &LocalApiContext, args: &[String]) -> Result<Vec<u8>, Stri
                     && !l.contains("s/it]")
             })
             .collect();
-        let err = cleaned.join(" | ");
-        let err = if err.chars().count() > 360 {
-            err.chars().take(360).collect::<String>()
+        // Surface the ACTUAL root-cause error lines at the END (skipping leading [10%] progress chatter!)
+        let meaningful: Vec<&str> = cleaned
+            .iter()
+            .copied()
+            .filter(|l| !l.starts_with('[') || l.contains("ERROR") || l.contains("Failed"))
+            .collect();
+        let chosen = if !meaningful.is_empty() {
+            meaningful
+        } else {
+            cleaned
+        };
+        let tail_start = chosen.len().saturating_sub(4);
+        let err = chosen[tail_start..].join(" | ");
+        let err = if err.chars().count() > 500 {
+            let skip = err.chars().count() - 500;
+            err.chars().skip(skip).collect::<String>()
         } else {
             err
         };
@@ -464,7 +477,12 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
         let file = sanitize_name(&percent_decode(
             pathname.trim_start_matches("/api/scene-plates/"),
         ));
-        let path = ctx.scenes_dir().join(file);
+        let vault_path = ctx.data_dir.join("library/scene_plates").join(&file);
+        let path = if vault_path.exists() {
+            vault_path
+        } else {
+            ctx.scenes_dir().join(&file)
+        };
         return send_file_range(&mut stream, &path, &cors, range_hdr, None, is_head).await;
     }
 

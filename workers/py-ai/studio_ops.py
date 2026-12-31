@@ -255,16 +255,44 @@ def list_backups() -> list[dict]:
 
 
 def list_scene_plates() -> list[dict]:
-    if not SCENES_DIR.exists():
-        return []
-    items = []
-    for p in sorted(SCENES_DIR.iterdir()):
-        if p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+    """Lists ALL verified photorealistic scene plates from SQLite `visual_assets` + Vault + core."""
+    items: list[dict] = []
+    seen: set[str] = set()
+    try:
+        conn = connect_db()
+        rows = conn.execute(
+            "SELECT asset_id, title_en, title_bn, file_name, file_path, mood, fx_preset, use_count, ethics_verified "
+            "FROM visual_assets WHERE asset_type = 'plate' ORDER BY use_count DESC, created_at DESC"
+        ).fetchall()
+        conn.close()
+        for r in rows:
+            fp = pathlib.Path(r["file_path"])
+            if not fp.exists():
+                continue
+            fn = str(r["file_name"])
+            seen.add(fn)
             items.append({
-                "file": p.name,
-                "url": f"/api/scene-plates/{p.name}",
-                "size_kb": round(p.stat().st_size / 1024, 1),
+                "asset_id": str(r["asset_id"]),
+                "file": fn,
+                "title_en": str(r["title_en"]),
+                "title_bn": str(r["title_bn"]),
+                "mood": str(r["mood"]),
+                "fx_preset": str(r["fx_preset"]),
+                "use_count": int(r["use_count"]),
+                "ethics_verified": bool(r["ethics_verified"]),
+                "url": f"/api/scene-plates/{fn}",
+                "size_kb": round(fp.stat().st_size / 1024, 1),
             })
+    except Exception:
+        pass
+    if SCENES_DIR.exists():
+        for p in sorted(SCENES_DIR.iterdir()):
+            if p.name not in seen and p.suffix.lower() in (".jpg", ".jpeg", ".png", ".webp"):
+                items.append({
+                    "file": p.name,
+                    "url": f"/api/scene-plates/{p.name}",
+                    "size_kb": round(p.stat().st_size / 1024, 1),
+                })
     return items
 
 
@@ -1420,7 +1448,7 @@ def cmd_one_click_reel(hadith_id: str, force_voice: bool = False) -> dict:
     try:
         res = render_cinema_film.run_render(hadith_id=hadith_id, emit_stdout=False, force_voice=force_voice)
     except Exception as exc:
-        err_msg = str(exc)[:300]
+        err_msg = str(exc)[:600]
         now_err = datetime.now(timezone.utc).isoformat()
         try:
             conn = connect_db()
@@ -1432,7 +1460,11 @@ def cmd_one_click_reel(hadith_id: str, force_voice: bool = False) -> dict:
             conn.close()
         except Exception:
             pass
-        render_cinema_film.report_progress(False, 0, "Failed", err_msg[:120], time.time(), job_id)
+        import progress_log
+        progress_log.push_progress(
+            active=False, pct=0, stage="Failed", detail=err_msg[:220],
+            start_ts=time.time(), job_id=job_id, status="error", error_detail=err_msg,
+        )
         raise
     job_id = res["job_id"]
     idem_key = hashlib.sha256(f"{h['id']}|cinema_v3|yt+fb|9x16".encode("utf-8")).hexdigest()

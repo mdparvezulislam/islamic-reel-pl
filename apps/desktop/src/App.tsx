@@ -98,26 +98,84 @@ export function App() {
         <Header />
 
         <main className="flex-1 w-full max-w-[1360px] mx-auto px-3 sm:px-5 lg:px-7 py-4 sm:py-5 space-y-5">
-          {renderProgress && (renderProgress.active || renderProgress.pct === 100) && (
+          {renderProgress && (renderProgress.active || renderProgress.pct === 100 || renderProgress.stage === "Failed") && (
             <section
               aria-live="polite"
-              className="p-3.5 rounded-card border border-studio-border-strong bg-studio-accent-soft space-y-2"
+              className={`p-3.5 rounded-card border space-y-2.5 ${
+                renderProgress.stage === "Failed"
+                  ? "border-studio-danger bg-studio-danger-soft"
+                  : "border-studio-border-strong bg-studio-accent-soft"
+              }`}
             >
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-studio-text truncate">
-                  {renderProgress.stage}{" "}
-                  <span className="font-normal text-studio-muted">{renderProgress.detail}</span>
-                </span>
+              <div className="flex items-start justify-between gap-2 text-xs">
+                <div className="min-w-0 space-y-0.5">
+                  <div className={`font-semibold ${renderProgress.stage === "Failed" ? "text-studio-danger" : "text-studio-text"}`}>
+                    {renderProgress.stage}{" "}
+                    <span className="font-normal text-studio-muted">{renderProgress.detail}</span>
+                  </div>
+                  {(renderProgress.voice_model || (renderProgress.scenes_selected && renderProgress.scenes_selected.length > 0)) && (
+                    <div className="flex flex-wrap gap-1.5 pt-0.5 text-[10px] font-mono text-studio-muted">
+                      {renderProgress.voice_model && (
+                        <span className="px-1.5 py-0.5 rounded bg-studio-surface border border-studio-border">
+                          Voice: {renderProgress.voice_model}
+                        </span>
+                      )}
+                      {renderProgress.scenes_selected && renderProgress.scenes_selected.length > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-studio-surface border border-studio-border">
+                          Plates: {renderProgress.scenes_selected.length}
+                        </span>
+                      )}
+                      {renderProgress.live_svgs_selected && renderProgress.live_svgs_selected.length > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-studio-surface border border-studio-border">
+                          Live SVGs: {renderProgress.live_svgs_selected.length}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
                 <span className="font-mono font-semibold tabular-nums text-studio-accent shrink-0">
                   {renderProgress.pct}% · {renderProgress.elapsed_sec.toFixed(0)}s
                 </span>
               </div>
               <div className="h-1.5 w-full rounded-full bg-studio-surface overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-studio-accent transition-all duration-300"
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    renderProgress.stage === "Failed" ? "bg-studio-danger" : "bg-studio-accent"
+                  }`}
                   style={{ width: `${renderProgress.pct}%` }}
                 />
               </div>
+              {renderProgress.error_detail && (
+                <div className="text-[11px] text-studio-danger bg-studio-surface/70 rounded-control px-2.5 py-1.5 border border-studio-danger/40 break-words">
+                  {renderProgress.error_detail}
+                </div>
+              )}
+              {renderProgress.steps && renderProgress.steps.length > 0 && (
+                <ul className="max-h-32 overflow-y-auto space-y-1 pt-1 border-t border-studio-border/50 text-[11px]">
+                  {renderProgress.steps.slice(-8).map((st, idx) => (
+                    <li key={idx} className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 truncate">
+                        <span className={`font-mono uppercase mr-1.5 text-[10px] font-semibold ${
+                          st.status === "ok"
+                            ? "text-studio-verified"
+                            : st.status === "error"
+                              ? "text-studio-danger"
+                              : st.status === "warn"
+                                ? "text-amber-600"
+                                : "text-studio-accent"
+                        }`}>
+                          [{st.status}]
+                        </span>
+                        <span className="font-medium text-studio-text">{st.stage}:</span>{" "}
+                        <span className="text-studio-muted">{st.detail}</span>
+                      </span>
+                      <span className="font-mono text-[10px] text-studio-muted shrink-0">
+                        {st.elapsed_sec.toFixed(1)}s
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </section>
           )}
 

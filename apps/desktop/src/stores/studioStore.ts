@@ -176,12 +176,25 @@ export interface QaReportRow {
   created_at: string;
 }
 
+export interface RenderProgressStep {
+  pct: number;
+  stage: string;
+  detail: string;
+  status: "active" | "ok" | "warn" | "error";
+  elapsed_sec: number;
+}
+
 export interface RenderProgress {
   active: boolean;
   pct: number;
   stage: string;
   detail: string;
   elapsed_sec: number;
+  voice_model?: string;
+  scenes_selected?: string[];
+  live_svgs_selected?: string[];
+  error_detail?: string;
+  steps?: RenderProgressStep[];
 }
 
 export interface LiveEnvStatus {
@@ -764,6 +777,11 @@ export const useStudioStore = create<StudioState>((set, get) => ({
               stage: String(pd.stage || "Working"),
               detail: String(pd.detail || ""),
               elapsed_sec: Number(pd.elapsed_sec || 0),
+              voice_model: String(pd.voice_model || ""),
+              scenes_selected: Array.isArray(pd.scenes_selected) ? pd.scenes_selected : [],
+              live_svgs_selected: Array.isArray(pd.live_svgs_selected) ? pd.live_svgs_selected : [],
+              error_detail: String(pd.error_detail || ""),
+              steps: Array.isArray(pd.steps) ? pd.steps : [],
             },
           });
         }
@@ -795,10 +813,23 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         noticeTone: "success",
       });
     } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const prevProg = get().renderProgress;
       set({
         isBusyAction: false,
-        renderProgress: null,
-        lastActionNotice: `Render error: ${err instanceof Error ? err.message : String(err)}`,
+        renderProgress: {
+          active: false,
+          pct: prevProg?.pct ?? 0,
+          stage: "Failed",
+          detail: msg,
+          elapsed_sec: prevProg?.elapsed_sec ?? 0,
+          voice_model: prevProg?.voice_model ?? "",
+          scenes_selected: prevProg?.scenes_selected ?? [],
+          live_svgs_selected: prevProg?.live_svgs_selected ?? [],
+          error_detail: msg,
+          steps: prevProg?.steps ?? [],
+        },
+        lastActionNotice: `Render error: ${msg}`,
         noticeTone: "error",
       });
     } finally {

@@ -32,6 +32,8 @@ import time
 from typing import Any
 
 import build_synced_audio
+import live_scene_svgs
+import progress_log
 import svg_icon_library
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -44,21 +46,11 @@ PROGRESS_FILE = CACHE_DIR / "job_progress.json"
 STAGE_PIPE = REPO / "workers/py-ai/render_cinema_stage.mjs"
 
 
-def report_progress(active: bool, pct: int, stage: str, detail: str, start_ts: float, job_id: str) -> None:
-    payload = {
-        "active": active,
-        "job_id": job_id,
-        "pct": max(0, min(100, int(pct))),
-        "stage": stage,
-        "detail": detail,
-        "elapsed_sec": round(time.time() - start_ts, 1),
-        "updated_at": time.time(),
-    }
-    try:
-        PROGRESS_FILE.parent.mkdir(parents=True, exist_ok=True)
-        PROGRESS_FILE.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-    except Exception:
-        pass
+def report_progress(active: bool, pct: int, stage: str, detail: str, start_ts: float, job_id: str, status: str = "active") -> None:
+    progress_log.push_progress(
+        active=active, pct=pct, stage=stage, detail=detail,
+        start_ts=start_ts, job_id=job_id, status=status,
+    )
     print(f"[{pct:3d}%] {stage}: {detail}", file=sys.stderr, flush=True)
 
 
@@ -88,6 +80,7 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
     scene_urls_json = json.dumps(scene_url_map, ensure_ascii=False)
     fonts_base = f"file://{FONTS_DIR}"
     icon_js = svg_icon_library.js_icon_renderer_source()
+    live_svg_js = live_scene_svgs.js_live_scene_overlay_source()
 
     return f"""<!doctype html>
 <html lang="bn">
@@ -336,6 +329,7 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
   <div id="scene-a" class="scene-layer"><img id="img-a" alt="" /></div>
   <div id="scene-b" class="scene-layer"><img id="img-b" alt="" /></div>
   <canvas id="fx-canvas" width="1080" height="1920"></canvas>
+  <svg id="live-svg-layer" viewBox="0 0 1080 1920" width="1080" height="1920" style="position:absolute;inset:0;width:1080px;height:1920px;pointer-events:none;"></svg>
   <div id="dissolve-veil"></div>
   <div class="scrim"></div>
   <div class="vignette"></div>
@@ -465,6 +459,7 @@ const MOOD_COLORS = {{
 }};
 
 {icon_js}
+{live_svg_js}
 
 function easeOutQuint(x) {{
   x = Math.max(0, Math.min(1, x));
@@ -477,6 +472,7 @@ function easeInOutSine(x) {{
 
 const canvas = document.getElementById('fx-canvas');
 const ctx = canvas.getContext('2d');
+const liveSvgEl = document.getElementById('live-svg-layer');
 const sceneA = document.getElementById('scene-a');
 const sceneB = document.getElementById('scene-b');
 const imgA = document.getElementById('img-a');
@@ -759,6 +755,9 @@ window.__setTime = (t) => {{
 
   progFill.style.width = `${{Math.min(100, (clamped / TOTAL_DUR) * 100).toFixed(2)}}%`;
   drawNaturalFX(clamped, beat);
+  if (liveSvgEl) {{
+    liveSvgEl.innerHTML = renderLiveSceneSvg(beat.live_svg || 'live_mandala_halo', clamped, beat.anchor_x, beat.anchor_y);
+  }}
 }};
 </script>
 </body>

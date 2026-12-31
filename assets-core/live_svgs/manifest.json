@@ -1,0 +1,205 @@
+{
+  "schema_version": "1.0.0",
+  "count": 20,
+  "layers": [
+    {
+      "id": "live_olive_branches",
+      "title_bn": "দোদুল্যমান অলিভ ডালপালা",
+      "title_en": "Swaying Olive Branches",
+      "themes": [
+        "sadaqah",
+        "nature_water",
+        "forgiveness_mercy"
+      ]
+    },
+    {
+      "id": "live_distant_birds",
+      "title_bn": "দিগন্তে উড়ন্ত দূরবর্তী পাখি",
+      "title_en": "Distant Dawn Birds",
+      "themes": [
+        "akhirah_time",
+        "tawbah",
+        "knowledge_path"
+      ]
+    },
+    {
+      "id": "live_dawn_clouds",
+      "title_bn": "ভোরের ভাসমান মেঘমালা",
+      "title_en": "Drifting Dawn Clouds",
+      "themes": [
+        "fajr",
+        "universal_sanctuary",
+        "tawbah"
+      ]
+    },
+    {
+      "id": "live_rain_curtain",
+      "title_bn": "রহমতের বৃষ্টির রেখা",
+      "title_en": "Falling Mercy Rain Curtain",
+      "themes": [
+        "tawbah",
+        "nature_water"
+      ]
+    },
+    {
+      "id": "live_falling_leaves",
+      "title_bn": "ধীরে ঝরা অলিভ পাতা",
+      "title_en": "Falling Olive Leaves",
+      "themes": [
+        "akhirah_time",
+        "sabr",
+        "nature_water"
+      ]
+    },
+    {
+      "id": "live_water_caustics",
+      "title_bn": "পানির আলোর ঢেউ ও ঝিলিক",
+      "title_en": "Water Caustic Shimmer",
+      "themes": [
+        "nature_water",
+        "forgiveness_mercy",
+        "salah_quran"
+      ]
+    },
+    {
+      "id": "live_lantern_chain",
+      "title_bn": "দুলতে থাকা লণ্ঠনের আলোকরশ্মি",
+      "title_en": "Swinging Lantern Halo",
+      "themes": [
+        "ramadan_night",
+        "family_neighbor",
+        "niyyah"
+      ]
+    },
+    {
+      "id": "live_star_constellation",
+      "title_bn": "নক্ষত্রমণ্ডলের মৃদু ঝিকিমিকি",
+      "title_en": "Night Star Constellation",
+      "themes": [
+        "ramadan_night",
+        "knowledge_path",
+        "niyyah"
+      ]
+    },
+    {
+      "id": "live_desert_wind",
+      "title_bn": "মরুভূমির হাওয়ায় বালুকণা",
+      "title_en": "Desert Breeze Ribbons",
+      "themes": [
+        "sabr",
+        "akhirah_time",
+        "hajj_haram"
+      ]
+    },
+    {
+      "id": "live_horizon_flare",
+      "title_bn": "সূর্যোদয়ের দিগন্ত আলোকচ্ছটা",
+      "title_en": "Dawn Horizon Arcs",
+      "themes": [
+        "tawbah",
+        "sabr",
+        "universal_sanctuary"
+      ]
+    },
+    {
+      "id": "live_mist_layers",
+      "title_bn": "ভোরের কুয়াশার স্তর",
+      "title_en": "Floating Morning Mist",
+      "themes": [
+        "sabr",
+        "tawbah",
+        "nature_water"
+      ]
+    },
+    {
+      "id": "live_mashrabiya_shadow",
+      "title_bn": "মাশরাবিয়া জালির চলমান ছায়া",
+      "title_en": "Mashrabiya Lattice Drift",
+      "themes": [
+        "salah_quran",
+        "hajj_haram",
+        "truth_amanah"
+      ]
+    },
+    {
+      "id": "live_golden_ribbon",
+      "title_bn": "সোনালী নূরের প্রবাহরেখা",
+      "title_en": "Golden Noor Current",
+      "themes": [
+        "niyyah",
+        "salah_quran",
+        "sadaqah"
+      ]
+    },
+    {
+      "id": "live_palm_fronds",
+      "title_bn": "বাতাসে খেজুর পাতার ছায়া",
+      "title_en": "Swaying Palm Frond Shadow",
+      "themes": [
+        "sadaqah",
+        "nature_water",
+        "ramadan_night"
+      ]
+    },
+    {
+      "id": "live_dew_sparkles",
+      "title_bn": "শিশিরবিন্দুর মৃদু দীপ্তি",
+      "title_en": "Morning Dew Sparkles",
+      "themes": [
+        "sadaqah",
+        "forgiveness_mercy",
+        "tawbah"
+      ]
+    },
+    {
+      "id": "live_arch_vignette",
+      "title_bn": "পবিত্র খিলানের আলোর ফ্রেম",
+      "title_en": "Sacred Arch Light Frame",
+      "themes": [
+        "salah_quran",
+        "hajj_haram",
+        "universal_sanctuary"
+      ]
+    },
+    {
+      "id": "live_compass_rays",
+      "title_bn": "হেদায়েতের দিকনির্দেশক রশ্মি",
+      "title_en": "Guiding Compass Rays",
+      "themes": [
+        "knowledge_path",
+        "truth_amanah",
+        "halal_justice"
+      ]
+    },
+    {
+      "id": "live_sea_swell",
+      "title_bn": "শান্ত সমুদ্রের মৃদু ঢেউ",
+      "title_en": "Calm Sea Horizon Swell",
+      "themes": [
+        "sabr",
+        "forgiveness_mercy",
+        "nature_water"
+      ]
+    },
+    {
+      "id": "live_candle_aura",
+      "title_bn": "প্রদীপের উষ্ণ আলোকবৃত্ত",
+      "title_en": "Warm Candle Aura Rings",
+      "themes": [
+        "niyyah",
+        "family_neighbor",
+        "ramadan_night"
+      ]
+    },
+    {
+      "id": "live_mandala_halo",
+      "title_bn": "অষ্টকোণী জ্যামিতিক আলোকমণ্ডল",
+      "title_en": "Rotating Sacred Mandala",
+      "themes": [
+        "universal_sanctuary",
+        "salah_quran",
+        "halal_justice"
+      ]
+    }
+  ]
+}
