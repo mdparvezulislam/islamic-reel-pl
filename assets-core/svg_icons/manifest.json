@@ -1,0 +1,468 @@
+{
+  "schema_version": "1.0.0",
+  "count": 36,
+  "icons": [
+    {
+      "id": "book",
+      "title_bn": "উন্মুক্ত হাদিস গ্রন্থ",
+      "title_en": "Open Hadith Book",
+      "themes": [
+        "salah_quran",
+        "knowledge_path",
+        "universal_sanctuary"
+      ],
+      "file_name": "book.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/book.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/book.svg"
+    },
+    {
+      "id": "rehal",
+      "title_bn": "কাঠের রেহাল",
+      "title_en": "Carved Rehal",
+      "themes": [
+        "salah_quran",
+        "niyyah"
+      ],
+      "file_name": "rehal.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/rehal.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/rehal.svg"
+    },
+    {
+      "id": "quill",
+      "title_bn": "খাগের কলম ও কালি",
+      "title_en": "Reed Pen",
+      "themes": [
+        "truth_amanah",
+        "knowledge_path",
+        "niyyah"
+      ],
+      "file_name": "quill.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/quill.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/quill.svg"
+    },
+    {
+      "id": "scroll",
+      "title_bn": "মার্জিত স্ক্রল",
+      "title_en": "Parchment Scroll",
+      "themes": [
+        "knowledge_path",
+        "truth_amanah",
+        "halal_justice"
+      ],
+      "file_name": "scroll.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/scroll.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/scroll.svg"
+    },
+    {
+      "id": "scale_one",
+      "title_bn": "আমলের পাল্লা (সমতা)",
+      "title_en": "Balanced Scale",
+      "themes": [
+        "halal_justice",
+        "truth_amanah",
+        "niyyah"
+      ],
+      "file_name": "scale_one.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/scale_one.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/scale_one.svg"
+    },
+    {
+      "id": "scale_multi",
+      "title_bn": "আমলের পাল্লা (বহুগুণ)",
+      "title_en": "Weighted Good Scale",
+      "themes": [
+        "niyyah",
+        "sadaqah",
+        "akhirah_time"
+      ],
+      "file_name": "scale_multi.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/scale_multi.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/scale_multi.svg"
+    },
+    {
+      "id": "hourglass",
+      "title_bn": "সোনালী বালুঘড়ি",
+      "title_en": "Hourglass of Time",
+      "themes": [
+        "akhirah_time",
+        "sabr"
+      ],
+      "file_name": "hourglass.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/hourglass.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/hourglass.svg"
+    },
+    {
+      "id": "shield_heart",
+      "title_bn": "সংরক্ষিত অন্তর",
+      "title_en": "Guarded Heart Shield",
+      "themes": [
+        "niyyah",
+        "sabr",
+        "forgiveness_mercy"
+      ],
+      "file_name": "shield_heart.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/shield_heart.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/shield_heart.svg"
+    },
+    {
+      "id": "mercy_drop",
+      "title_bn": "রহমতের ফোঁটা",
+      "title_en": "Mercy Water Drop",
+      "themes": [
+        "tawbah",
+        "forgiveness_mercy",
+        "nature_water"
+      ],
+      "file_name": "mercy_drop.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/mercy_drop.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/mercy_drop.svg"
+    },
+    {
+      "id": "rain_cloud",
+      "title_bn": "রহমতের বৃষ্টি",
+      "title_en": "Mercy Rain",
+      "themes": [
+        "tawbah",
+        "nature_water",
+        "sadaqah"
+      ],
+      "file_name": "rain_cloud.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/rain_cloud.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/rain_cloud.svg"
+    },
+    {
+      "id": "crescent",
+      "title_bn": "বাঁকা চাঁদ ও তারা",
+      "title_en": "Crescent & Star",
+      "themes": [
+        "ramadan_night",
+        "universal_sanctuary",
+        "hajj_haram"
+      ],
+      "file_name": "crescent.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/crescent.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/crescent.svg"
+    },
+    {
+      "id": "lantern",
+      "title_bn": "ঝুলন্ত লণ্ঠন",
+      "title_en": "Brass Lantern",
+      "themes": [
+        "ramadan_night",
+        "family_neighbor",
+        "niyyah"
+      ],
+      "file_name": "lantern.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/lantern.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/lantern.svg"
+    },
+    {
+      "id": "oil_lamp",
+      "title_bn": "নূরের প্রদীপ",
+      "title_en": "Oil Lamp",
+      "themes": [
+        "niyyah",
+        "knowledge_path",
+        "ramadan_night"
+      ],
+      "file_name": "oil_lamp.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/oil_lamp.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/oil_lamp.svg"
+    },
+    {
+      "id": "mihrab",
+      "title_bn": "মাশরাবিয়া মেহরাব",
+      "title_en": "Mihrab Arch",
+      "themes": [
+        "salah_quran",
+        "hajj_haram",
+        "universal_sanctuary"
+      ],
+      "file_name": "mihrab.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/mihrab.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/mihrab.svg"
+    },
+    {
+      "id": "mosque_dome",
+      "title_bn": "মসজিদের গম্বুজ",
+      "title_en": "Mosque Dome",
+      "themes": [
+        "salah_quran",
+        "hajj_haram",
+        "ramadan_night"
+      ],
+      "file_name": "mosque_dome.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/mosque_dome.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/mosque_dome.svg"
+    },
+    {
+      "id": "tasbih",
+      "title_bn": "তাসবিহ দানা",
+      "title_en": "Tasbih Beads",
+      "themes": [
+        "salah_quran",
+        "ramadan_night",
+        "tawbah"
+      ],
+      "file_name": "tasbih.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/tasbih.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/tasbih.svg"
+    },
+    {
+      "id": "seed_sprout",
+      "title_bn": "অঙ্কুরিত বীজ",
+      "title_en": "Sprouting Seed",
+      "themes": [
+        "sadaqah",
+        "nature_water",
+        "tawbah"
+      ],
+      "file_name": "seed_sprout.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/seed_sprout.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/seed_sprout.svg"
+    },
+    {
+      "id": "olive_tree",
+      "title_bn": "সদকার বৃক্ষ",
+      "title_en": "Olive Tree",
+      "themes": [
+        "sadaqah",
+        "nature_water",
+        "akhirah_time"
+      ],
+      "file_name": "olive_tree.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/olive_tree.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/olive_tree.svg"
+    },
+    {
+      "id": "water_pitcher",
+      "title_bn": "পানির পাত্র",
+      "title_en": "Water Pitcher",
+      "themes": [
+        "sadaqah",
+        "nature_water",
+        "family_neighbor"
+      ],
+      "file_name": "water_pitcher.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/water_pitcher.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/water_pitcher.svg"
+    },
+    {
+      "id": "dates_bowl",
+      "title_bn": "খেজুরের বাটি",
+      "title_en": "Bowl of Dates",
+      "themes": [
+        "ramadan_night",
+        "sadaqah",
+        "family_neighbor"
+      ],
+      "file_name": "dates_bowl.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/dates_bowl.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/dates_bowl.svg"
+    },
+    {
+      "id": "dawn_sun",
+      "title_bn": "ভোরের উদয়",
+      "title_en": "Rising Dawn",
+      "themes": [
+        "tawbah",
+        "akhirah_time",
+        "universal_sanctuary"
+      ],
+      "file_name": "dawn_sun.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/dawn_sun.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/dawn_sun.svg"
+    },
+    {
+      "id": "open_door",
+      "title_bn": "তাওবার দরজা",
+      "title_en": "Open Door",
+      "themes": [
+        "tawbah",
+        "forgiveness_mercy",
+        "family_neighbor"
+      ],
+      "file_name": "open_door.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/open_door.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/open_door.svg"
+    },
+    {
+      "id": "mountain",
+      "title_bn": "অটল পাহাড়",
+      "title_en": "Steadfast Mountain",
+      "themes": [
+        "sabr",
+        "nature_water",
+        "hajj_haram"
+      ],
+      "file_name": "mountain.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/mountain.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/mountain.svg"
+    },
+    {
+      "id": "lighthouse",
+      "title_bn": "হেদায়েতের বাতিঘর",
+      "title_en": "Guiding Lighthouse",
+      "themes": [
+        "sabr",
+        "knowledge_path",
+        "niyyah"
+      ],
+      "file_name": "lighthouse.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/lighthouse.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/lighthouse.svg"
+    },
+    {
+      "id": "compass",
+      "title_bn": "পথনির্দেশক কম্পাস",
+      "title_en": "Brass Compass",
+      "themes": [
+        "knowledge_path",
+        "hajj_haram",
+        "akhirah_time"
+      ],
+      "file_name": "compass.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/compass.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/compass.svg"
+    },
+    {
+      "id": "road_horizon",
+      "title_bn": "সফর ও দিগন্ত",
+      "title_en": "Path to Horizon",
+      "themes": [
+        "knowledge_path",
+        "akhirah_time",
+        "sabr"
+      ],
+      "file_name": "road_horizon.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/road_horizon.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/road_horizon.svg"
+    },
+    {
+      "id": "key_lock",
+      "title_bn": "আমানতের চাবি",
+      "title_en": "Trust Key",
+      "themes": [
+        "truth_amanah",
+        "tawbah",
+        "halal_justice"
+      ],
+      "file_name": "key_lock.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/key_lock.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/key_lock.svg"
+    },
+    {
+      "id": "wax_seal",
+      "title_bn": "মোম-সিল ওয়াদা",
+      "title_en": "Promise Seal",
+      "themes": [
+        "truth_amanah",
+        "halal_justice"
+      ],
+      "file_name": "wax_seal.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/wax_seal.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/wax_seal.svg"
+    },
+    {
+      "id": "bridge",
+      "title_bn": "সম্পর্কের সেতু",
+      "title_en": "Stone Bridge",
+      "themes": [
+        "family_neighbor",
+        "forgiveness_mercy"
+      ],
+      "file_name": "bridge.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/bridge.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/bridge.svg"
+    },
+    {
+      "id": "home_arch",
+      "title_bn": "পরিবারের নীড়",
+      "title_en": "Home Courtyard",
+      "themes": [
+        "family_neighbor",
+        "sadaqah"
+      ],
+      "file_name": "home_arch.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/home_arch.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/home_arch.svg"
+    },
+    {
+      "id": "mirror_pool",
+      "title_bn": "স্বচ্ছ পানির আয়না",
+      "title_en": "Still Water Mirror",
+      "themes": [
+        "forgiveness_mercy",
+        "niyyah",
+        "nature_water"
+      ],
+      "file_name": "mirror_pool.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/mirror_pool.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/mirror_pool.svg"
+    },
+    {
+      "id": "olive_leaf",
+      "title_bn": "শান্তির পাতা",
+      "title_en": "Peace Leaf",
+      "themes": [
+        "forgiveness_mercy",
+        "nature_water",
+        "akhirah_time"
+      ],
+      "file_name": "olive_leaf.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/olive_leaf.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/olive_leaf.svg"
+    },
+    {
+      "id": "pillar",
+      "title_bn": "ন্যায়ের স্তম্ভ",
+      "title_en": "Pillar of Justice",
+      "themes": [
+        "halal_justice",
+        "sabr",
+        "salah_quran"
+      ],
+      "file_name": "pillar.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/pillar.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/pillar.svg"
+    },
+    {
+      "id": "coin_ring",
+      "title_bn": "হালাল উপার্জন",
+      "title_en": "Halal Coin Ring",
+      "themes": [
+        "halal_justice",
+        "sadaqah"
+      ],
+      "file_name": "coin_ring.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/coin_ring.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/coin_ring.svg"
+    },
+    {
+      "id": "star_eight",
+      "title_bn": "নূরের অষ্টকোণ",
+      "title_en": "Rub el Hizb Star",
+      "themes": [
+        "niyyah",
+        "universal_sanctuary",
+        "ramadan_night"
+      ],
+      "file_name": "star_eight.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/star_eight.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/star_eight.svg"
+    },
+    {
+      "id": "wave_calm",
+      "title_bn": "শান্ত ঢেউ",
+      "title_en": "Calm Waves",
+      "themes": [
+        "nature_water",
+        "forgiveness_mercy",
+        "sabr"
+      ],
+      "file_name": "wave_calm.svg",
+      "repo_path": "/Users/parvez/CODE/islamic-reel-pl/assets-core/svg_icons/wave_calm.svg",
+      "vault_path": "/Users/parvez/Library/Application Support/com.projuktilabs.islamic-reel-pl/library/svg_icons/wave_calm.svg"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80" width="80" height="80"><defs>
+  <linearGradient id="ig-gold" x1="0%" y1="0%" x2="100%" y2="100%">
+    <stop offset="0%" stop-color="#FFF5D4"/>
+    <stop offset="46%" stop-color="#EFC66B"/>
+    <stop offset="100%" stop-color="#A6701E"/>
+  </linearGradient>
+  <linearGradient id="ig-emerald" x1="0%" y1="0%" x2="100%" y2="100%">
+    <stop offset="0%" stop-color="#8EF2C9"/>
+    <stop offset="55%" stop-color="#2FA67E"/>
+    <stop offset="100%" stop-color="#0E4A39"/>
+  </linearGradient>
+  <linearGradient id="ig-amber" x1="0%" y1="0%" x2="0%" y2="100%">
+    <stop offset="0%" stop-color="#FFE9A8"/>
+    <stop offset="100%" stop-color="#D47E28"/>
+  </linearGradient>
+  <filter id="ig-glow" x="-30%" y="-30%" width="160%" height="160%">
+    <feGaussianBlur stdDeviation="2.4" result="b"/>
+    <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+  </filter>
+</defs><rect x="22" y="14" width="36" height="8" rx="2" fill="url(#ig-gold)"/><rect x="28" y="22" width="24" height="36" fill="url(#ig-emerald)" stroke="url(#ig-gold)" stroke-width="1.8"/><path d="M36 22v36M44 22v36" stroke="#FFF4D4" stroke-width="1.2" opacity="0.5"/><rect x="20" y="58" width="40" height="8" rx="2" fill="url(#ig-gold)"/></svg>

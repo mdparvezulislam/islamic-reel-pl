@@ -1385,7 +1385,39 @@ def cmd_one_click_reel(hadith_id: str, force_voice: bool = False) -> dict:
     if not row:
         raise ValueError(f"Hadith not found in SQLite: {hadith_id}")
     h = dict(row)
-    res = render_cinema_film.run_render(hadith_id=hadith_id, emit_stdout=False, force_voice=force_voice)
+    job_id = "hadith11_cinema" if hadith_id == "rs-১১" else f"job_{hadith_id}"
+    now = datetime.now(timezone.utc).isoformat()
+    conn = connect_db()
+    conn.execute(
+        """
+        INSERT INTO pipeline_jobs (
+            job_id, hadith_id, stage, status, stage_hash, upstream_hashes_json,
+            artifact_path, resumable_checkpoint, eta_seconds, peak_ram_mb, error_message_redacted, created_at, updated_at
+        ) VALUES (?, ?, 'render', 'RUNNING', 'pending', '{}', '', 'voice', 75, 0, NULL, ?, ?)
+        ON CONFLICT(job_id, stage) DO UPDATE SET
+          status='RUNNING', error_message_redacted=NULL, resumable_checkpoint='voice', updated_at=excluded.updated_at
+        """,
+        (job_id, hadith_id, now, now),
+    )
+    conn.commit()
+    conn.close()
+    try:
+        res = render_cinema_film.run_render(hadith_id=hadith_id, emit_stdout=False, force_voice=force_voice)
+    except Exception as exc:
+        err_msg = str(exc)[:300]
+        now_err = datetime.now(timezone.utc).isoformat()
+        try:
+            conn = connect_db()
+            conn.execute(
+                "UPDATE pipeline_jobs SET status='FAILED', error_message_redacted=?, updated_at=? WHERE job_id=? AND stage='render'",
+                (err_msg, now_err, job_id),
+            )
+            conn.commit()
+            conn.close()
+        except Exception:
+            pass
+        render_cinema_film.report_progress(False, 0, "Failed", err_msg[:120], time.time(), job_id)
+        raise
     job_id = res["job_id"]
     idem_key = hashlib.sha256(f"{h['id']}|cinema_v3|yt+fb|9x16".encode("utf-8")).hexdigest()
     now = datetime.now(timezone.utc).isoformat()

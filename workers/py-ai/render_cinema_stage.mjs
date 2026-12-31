@@ -7,13 +7,27 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import net from "node:net";
 import { spawn } from "node:child_process";
 
 const CACHE_DIR = path.join(os.homedir(), "Library/Caches/com.projuktilabs.islamic-reel-pl");
 const PROGRESS_FILE = path.join(CACHE_DIR, "job_progress.json");
 
+function findFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.unref();
+    srv.on("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const addr = srv.address();
+      const port = typeof addr === "object" && addr ? addr.port : 0;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
 function parseArgs(argv) {
-  const args = { width: 1080, height: 1920, fps: 24, bitrate: "11M", port: 9562, jobId: "hadith11_cinema" };
+  const args = { width: 1080, height: 1920, fps: 24, bitrate: "11M", port: 0, jobId: "hadith11_cinema" };
   for (let i = 0; i < argv.length; i += 2) {
     const k = argv[i];
     const v = argv[i + 1];
@@ -117,6 +131,9 @@ function createCdp(wsUrl) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  if (!opts.port) {
+    opts.port = await findFreePort();
+  }
   const t0Sec = opts.startTs || Date.now() / 1000;
   const chromeBin = findChromium();
   const targetUrl = `file://${path.resolve(opts.html)}`;
@@ -248,7 +265,9 @@ async function main() {
       disk_png_files: 0,
     }));
   } finally {
-    chrome.kill("SIGTERM");
+    try { chrome.kill("SIGTERM"); } catch {}
+    setTimeout(() => { try { chrome.kill("SIGKILL"); } catch {} }, 800).unref?.();
+    try { if (!ffmpeg.killed && ffmpeg.exitCode === null) ffmpeg.kill("SIGTERM"); } catch {}
   }
 }
 

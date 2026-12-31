@@ -34,6 +34,7 @@ import time
 from typing import Any
 
 from spoken_bangla_style import simplify_bookish_bangla
+import visual_assets
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
 DATA_DIR = pathlib.Path.home() / "Library/Application Support/com.projuktilabs.islamic-reel-pl"
@@ -106,12 +107,78 @@ def apply_lexicon_for_tts(text: str, rules: list[tuple[str, str]]) -> str:
     return " ".join(out.split())
 
 
+def _attach_dynamic_visuals(beats: list[dict[str, Any]], h: dict[str, Any]) -> list[dict[str, Any]]:
+    """Replaces static 4-scene cycling with theme-matched, anti-repetition plates & 36 SVG icons."""
+    try:
+        htags = json.loads(h.get("topic_tags_json") or "[]")
+    except Exception:
+        htags = []
+    if not htags or htags == ["riyadus-saleheen"]:
+        htags = visual_assets.classify_hadith_themes(
+            str(h.get("chapter_bn") or ""), str(h.get("bangla_translation") or ""), str(h.get("book_slug") or "")
+        )
+    avoid: set[str] = set()
+    used_ids: list[str] = []
+    mood_map = {
+        "fajr_blue_gold": "fajr",
+        "maghrib_amber": "maghrib",
+        "night_emerald": "emerald_calm",
+    }
+    n = len(beats)
+    for i, b in enumerate(beats):
+        role = "hook" if i == 0 else ("closing" if i == n - 1 else "story")
+        text_for_match = f"{b.get('narration_bn', '')} {b.get('pill', '')} {h.get('chapter_bn', '')}"
+        # Keep plate steady across closely paired lines so visuals feel calm & cinematic
+        if i > 0 and i % 2 == 1 and n >= 6 and beats[i - 1].get("asset_id") and role != "closing":
+            prev = beats[i - 1]
+            b["scene"] = prev["scene"]
+            b["scene_path"] = prev.get("scene_path", "")
+            b["asset_id"] = prev["asset_id"]
+            b["fx_preset"] = prev.get("fx_preset", "god_rays")
+            b["anchor_x"] = prev.get("anchor_x", 0.5)
+            b["anchor_y"] = prev.get("anchor_y", 0.42)
+            b["mood"] = prev.get("mood", "fajr")
+        else:
+            plate = visual_assets.match_plate_for_text(
+                text_for_match, theme_hint=htags, avoid_ids=avoid, beat_role=role
+            )
+            avoid.add(plate["asset_id"])
+            used_ids.append(plate["asset_id"])
+            b["scene"] = plate["file_name"]
+            b["scene_path"] = plate["file_path"]
+            b["asset_id"] = plate["asset_id"]
+            b["fx_preset"] = plate.get("fx_preset", "god_rays")
+            b["anchor_x"] = plate.get("anchor_x", 0.5)
+            b["anchor_y"] = plate.get("anchor_y", 0.42)
+            b["mood"] = mood_map.get(plate.get("mood", "fajr_blue_gold"), "fajr")
+            if role == "closing":
+                b["mood"] = "dawn_finale"
+        beat_themes = visual_assets.classify_hadith_themes("", text_for_match)
+        if not b.get("icon") or b.get("icon") in ("book", "quill", "scale_one", "crescent"):
+            b["icon"] = visual_assets.match_icon_for_themes(
+                [t for t in beat_themes if t != "riyadus-saleheen"] or htags, index=i
+            )
+        # ALWAYS sync on-screen Bangla captions verbatim to spoken narration (zero mismatch!)
+        b["caption_bn"] = str(b.get("narration_bn") or b.get("caption_bn") or "").strip()
+        # Calm slow stately camera drift (zero dizzying wobble)
+        z_in = (i % 2 == 0)
+        b["cam"] = {
+            "z0": 1.03 if z_in else 1.11,
+            "z1": 1.11 if z_in else 1.03,
+            "x0": -0.008 if (i % 3 == 0) else (0.008 if i % 3 == 1 else 0.0),
+            "x1": 0.006 if (i % 3 == 0) else (-0.006 if i % 3 == 1 else 0.0),
+            "y0": 0.006 if z_in else -0.006,
+            "y1": -0.006 if z_in else 0.006,
+        }
+    return beats
+
+
 def build_beats_for_hadith(h: dict[str, Any]) -> list[dict[str, Any]]:
     """Build authentic, DB-grounded visual + natural spoken Bangladeshi Bangla beats."""
     if h["id"] == "rs-১১":
         # Everyday warm Bangladeshi Bangla (zero stiff book prose!).
         # Arabic quotes remain 100% verbatim from Riyadus Saleheen #11 in SQLite.
-        return [
+        return _attach_dynamic_visuals([
             {
                 "id": "b0_hook",
                 "scene": "scene1_arch.jpg",
@@ -206,9 +273,9 @@ def build_beats_for_hadith(h: dict[str, Any]) -> list[dict[str, Any]]:
                 "caption_bn": "আজ থেকেই চলুন, সবসময় ভালো কাজের নিয়ত করি।",
                 "arabic": "مُتَّفَقٌ عَلَيْهِ",
                 "pill": f"{h['grade']} ({h['grade_source']})",
-                "cam": {"z0": 1.14, "z1": 1.03, "x0": -0.01, "x1": 0.0, "y0": -0.01, "y1": 0.01},
+                "cam": {"z0": 1.11, "z1": 1.03, "x0": -0.008, "x1": 0.0, "y0": -0.006, "y1": 0.006},
             },
-        ]
+        ], h)
 
     # Smart 35-55s natural everyday Bangladeshi Bangla beat builder for ANY Hadith!
     # Scales naturally with Hadith content length — NEVER produces a rushed 15-19s snippet.
@@ -219,7 +286,7 @@ def build_beats_for_hadith(h: dict[str, Any]) -> list[dict[str, Any]]:
 
     expanded_beats = _expand_hadith_with_gemini(h, arabic_snippet)
     if expanded_beats:
-        return expanded_beats
+        return _attach_dynamic_visuals(expanded_beats, h)
 
     spoken_full = str(h.get("spoken_script_bn") or "").strip()
     source_text = spoken_full if spoken_full else simplify_bookish_bangla(h["bangla_translation"])
@@ -287,9 +354,9 @@ def build_beats_for_hadith(h: dict[str, Any]) -> list[dict[str, Any]]:
         "caption_bn": f"{closing_q} আল্লাহ আমাদের আমল করার তৌফিক দিন।",
         "arabic": "",
         "pill": f"{h['grade']} ({h['grade_source']})",
-        "cam": {"z0": 1.14, "z1": 1.03, "x0": -0.01, "x1": 0.0, "y0": -0.01, "y1": 0.01},
+        "cam": {"z0": 1.11, "z1": 1.03, "x0": -0.008, "x1": 0.0, "y0": -0.006, "y1": 0.006},
     })
-    return beats
+    return _attach_dynamic_visuals(beats, h)
 
 
 def _expand_hadith_with_ollama(h: dict[str, Any], arabic_snippet: str) -> list[dict[str, Any]] | None:
@@ -502,39 +569,76 @@ def synthesize_chunk_verified(
     voice_name: str = "Charon",
     locked_model: str | None = None,
 ) -> str:
-    """Synthesize pure Bangla text with 100% SINGLE locked Gemini voice (ZERO silent Edge-TTS mixing!)."""
+    """Synthesize pure Bangla text with 100% SINGLE locked Tier-1 Gemini Flash TTS voice (`gemini-3.8-flash-tts` primary!)."""
     last_err: Exception | None = None
-    models = (locked_model,) if locked_model else ("gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts")
-    # Use brief probe on unlocked model; generous backoff once locked so voice NEVER switches!
-    backoffs = (2.0, 5.0, 10.0, 16.0, 24.0) if locked_model else (2.0, 5.0)
+    # Restored Tier-1 primary warm Alim model (`gemini-3.8-flash-tts`) ahead of lite-tts!
+    models = (locked_model,) if locked_model else ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
+    # Short crisp retry per key/model so rotation moves swiftly across healthy keys!
+    backoffs = (1.5, 3.0)
+    style_prompt = (
+        "Speak in a mature, calm, warm, loving Bangladeshi male Islamic scholar (Alim) tone. "
+        "Explain naturally and sincerely in everyday Bangladeshi Bangla with gentle reflective pauses; never rushed, never robotic."
+    )
 
     for model_id in models:
         for attempt, wait_s in enumerate(backoffs):
             try:
-                resp = client.models.generate_content(
-                    model=model_id,
-                    contents=text.strip(),
-                    config={
-                        "response_modalities": ["AUDIO"],
-                        "speech_config": {
-                            "voice_config": {"prebuilt_voice_config": {"voice_name": voice_name}}
+                data: bytes | None = None
+                mime = ""
+                # Prefer official Interactions API with separated `speech_metadata` style annotation
+                try:
+                    inter = client.interactions.create(
+                        model=model_id,
+                        input=[{
+                            "type": "user_input",
+                            "content": [{
+                                "type": "text",
+                                "text": text.strip(),
+                                "annotations": [{
+                                    "type": "speech_metadata",
+                                    "speaker": voice_name,
+                                    "style": style_prompt,
+                                }],
+                            }],
+                        }],
+                        response_format={"type": "audio", "mime_type": "audio/wav"},
+                        voice=voice_name,
+                    )
+                    for out in (getattr(inter, "outputs", None) or []):
+                        if getattr(out, "type", None) == "audio" and getattr(out, "data", None):
+                            raw = out.data
+                            data = bytes(raw) if isinstance(raw, (bytes, bytearray)) else base64.b64decode(raw)
+                            mime = (getattr(out, "mime_type", "audio/wav") or "audio/wav").lower()
+                            break
+                except Exception:
+                    data = None
+
+                if not data:
+                    resp = client.models.generate_content(
+                        model=model_id,
+                        contents=text.strip(),
+                        config={
+                            "response_modalities": ["AUDIO"],
+                            "speech_config": {
+                                "voice_config": {"prebuilt_voice_config": {"voice_name": voice_name}}
+                            },
                         },
-                    },
-                )
-                part = resp.candidates[0].content.parts[0]
-                mime = (part.inline_data.mime_type or "").lower()
-                raw = part.inline_data.data
-                data = raw if isinstance(raw, (bytes, bytearray)) else base64.b64decode(raw)
+                    )
+                    part = resp.candidates[0].content.parts[0]
+                    mime = (part.inline_data.mime_type or "").lower()
+                    raw = part.inline_data.data
+                    data = bytes(raw) if isinstance(raw, (bytes, bytearray)) else base64.b64decode(raw)
+
                 if "pcm" in mime or "l16" in mime:
                     pcm = out_wav.with_suffix(".pcm")
-                    pcm.write_bytes(bytes(data))
+                    pcm.write_bytes(data)
                     subprocess.run(
                         ["ffmpeg", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", str(pcm), str(out_wav)],
                         check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     )
                     pcm.unlink(missing_ok=True)
                 else:
-                    out_wav.write_bytes(bytes(data))
+                    out_wav.write_bytes(data)
 
                 d = probe_duration(out_wav)
                 db = measure_mean_db(out_wav)
@@ -581,17 +685,17 @@ def build_audio_for_hadith(
     lexicon_rules = load_pronunciation_lexicon()
     beats = build_beats_for_hadith(h)
     script_hash = hashlib.sha256(
-        json.dumps(["bd-natural-v5", voice_name, len(lexicon_rules), [b["narration_bn"] for b in beats]], ensure_ascii=False).encode("utf-8")
+        json.dumps(["bd-natural-v6-flash-tts-dynamic-assets", voice_name, len(lexicon_rules), [b["narration_bn"] for b in beats]], ensure_ascii=False).encode("utf-8")
     ).hexdigest()[:16]
 
-    # Strict cache hit: hash MUST match AND audio MUST pass trailing-silence check!
+    # Strict cache hit: hash MUST match, MUST be primary gemini-3.8-flash-tts, AND pass trailing-silence check!
     if not force_regen and out_wav.exists() and timings_json.exists():
         try:
             existing = json.loads(timings_json.read_text(encoding="utf-8"))
             used_set = set(existing.get("providers_used") or [])
             pure_single_gemini = (
                 len(used_set) == 1
-                and next(iter(used_set)) in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
+                and next(iter(used_set)) == "gemini-3.8-flash-tts"
             )
             if (
                 existing.get("english_prompt_spoken") is False
@@ -649,32 +753,37 @@ def build_audio_for_hadith(
             )
             used = f"banglabox-local:{bb_res.get('ref_used', 'ref_male.wav')}"
         else:
-            try:
-                import gemini_pool
-                def _try_key(api_k: str) -> str:
-                    kc = genai.Client(api_key=api_k, http_options={"api_version": "v1beta"})
-                    return synthesize_chunk_verified(kc, joined_script, full_raw, voice_name=voice_name, locked_model=None)
-                used = gemini_pool.run_with_rotation(_try_key, label=f"tts:{job_id}")
-            except Exception as gem_exc:
-                if pref_engine == "gemini":
-                    raise gem_exc
-                # 100% SINGLE-VOICE offline fallback via BanglaBox ONLY if a liked master ref (Charon/custom) exists!
-                # NEVER silently switch to the disliked built-in ref_male.wav!
-                import banglabox_adapter
-                bb_st = banglabox_adapter.status()
-                chosen_ref_path = banglabox_adapter.resolve_ref_path(pref_local_ref)
-                has_liked_ref = chosen_ref_path.name in ("charon_master_ref.wav", "custom_ref.wav") or (
-                    pref_local_ref and pref_local_ref.startswith("vault:")
+            import gemini_pool
+            keys = gemini_pool.get_keys()
+            if not keys:
+                raise RuntimeError("No GEMINI_API_KEY configured in .env.local")
+            # Round 1: Try primary Tier-1 `gemini-3.8-flash-tts` across ALL keys first.
+            # Round 2: Fall back cleanly to fast single-voice `gemini-3.8-flash-lite-tts` across ALL keys.
+            # NEVER silently hijack `auto` into a 15-minute CPU BanglaBox freeze at 13%!
+            last_gem_exc: Exception | None = None
+            for model_cand in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
+                for kidx, api_k in enumerate(keys):
+                    try:
+                        report_progress(
+                            True, 12, f"Bangla Voice ({model_cand.replace('gemini-3.8-', '')})",
+                            f"Key #{kidx+1}/{len(keys)} · single {voice_name} take", t0, job_id,
+                        )
+                        kc = genai.Client(api_key=api_k, http_options={"api_version": "v1beta"})
+                        used = synthesize_chunk_verified(
+                            kc, joined_script, full_raw, voice_name=voice_name, locked_model=model_cand
+                        )
+                        break
+                    except Exception as exc:
+                        last_gem_exc = exc
+                        print(f"[tts-rotate] {model_cand} key#{kidx+1} failed: {str(exc)[:110]}", flush=True)
+                if used:
+                    break
+            if not used:
+                raise RuntimeError(
+                    "All Gemini TTS keys/models are currently rate-limited (429/503). "
+                    "Please add/refresh a Gemini key or explicitly choose BanglaBox Local in Voice Settings. "
+                    f"Last error: {str(last_gem_exc)[:160]}"
                 )
-                if bb_st.get("weights_installed") and bb_st.get("venv_ready") and has_liked_ref:
-                    report_progress(True, 12, "BanglaBox Charon Clone", f"Using {chosen_ref_path.name} (100% single voice)", t0, job_id)
-                    bb_res = banglabox_adapter.synthesize(
-                        joined_script, str(full_raw), ref_wav=str(chosen_ref_path),
-                        progress_job_id=job_id, progress_start_ts=t0, pct_base=12, pct_end=29,
-                    )
-                    used = f"banglabox-clone:{bb_res.get('ref_used', chosen_ref_path.name)}"
-                else:
-                    raise gem_exc
         locked_model = used
         providers_used = [used] * len(beats)
 
@@ -692,10 +801,11 @@ def build_audio_for_hadith(
         ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
         # Auto-save clean 12s master voice reference for offline BanglaBox zero-shot reuse!
+        # Always refresh when coming from primary `gemini-3.8-flash-tts` so fallback matches the best voice!
         ref_dir = DATA_DIR / "vault/voice_refs"
         ref_dir.mkdir(parents=True, exist_ok=True)
         master_ref = ref_dir / f"{voice_name.lower()}_master_ref.wav"
-        if not master_ref.exists():
+        if used == "gemini-3.8-flash-tts" or not master_ref.exists():
             try:
                 subprocess.run([
                     "ffmpeg", "-y", "-i", str(full_norm), "-t", "12.5",
@@ -743,7 +853,10 @@ def build_audio_for_hadith(
             end_speech_sec = round(cursor + b_end_local, 3)
             end_visual_sec = round(end_speech_sec + (0.35 if idx == len(beats) - 1 else 0.0), 3)
 
-            words = beat["caption_bn"].split()
+            # ALWAYS sync word-by-word captions to the EXACT full spoken Bangla sentence (`narration_bn`)!
+            full_spoken = str(beat.get("narration_bn") or beat.get("caption_bn") or "").strip()
+            beat["caption_bn"] = full_spoken
+            words = full_spoken.split()
             weights = [max(2, len(w)) for w in words]
             total_w = sum(weights) or 1
             w_cursor = start_sec
@@ -799,8 +912,8 @@ def build_audio_for_hadith(
                 f"afade=t=in:st=0:d=1.2,afade=t=out:st={amb_fade_out:.2f}:d=1.5,"
                 "pan=stereo|c0=c0|c1=c0[amb];"
                 "[vox][amb]amix=inputs=2:duration=first:normalize=0,"
-                "loudnorm=I=-14.0:TP=-1.5:LRA=9,"
-                "alimiter=limit=0.87:attack=5:release=60[aout]"
+                "loudnorm=I=-14.2:TP=-1.8:LRA=8,"
+                "alimiter=limit=0.80:attack=3:release=50[aout]"
             ),
             "-map", "[aout]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(out_wav),
         ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -820,7 +933,7 @@ def build_audio_for_hadith(
         "source_pdf_file": h["source_pdf_file"],
         "source_pdf_page": h["source_pdf_page"],
         "printed_page": h.get("printed_page"),
-        "voice_provider": "gemini-3.8-flash-tts",
+        "voice_provider": locked_model or "gemini-3.8-flash-tts",
         "voice_name": voice_name,
         "providers_used": providers_used,
         "bangla_style": "everyday_bangladeshi_spoken",
@@ -831,6 +944,10 @@ def build_audio_for_hadith(
         "audio_path": str(out_wav),
         "beats": beat_records,
     }
+    try:
+        visual_assets.record_asset_usage([b["asset_id"] for b in beat_records if b.get("asset_id")])
+    except Exception:
+        pass
     timings_json.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
     srt_path.write_text("\n\n".join(srt_blocks) + "\n", encoding="utf-8")
     return manifest
