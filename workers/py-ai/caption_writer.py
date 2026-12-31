@@ -170,9 +170,9 @@ def _try_gemini_copy(h: dict[str, Any], beats: list[dict[str, Any]]) -> dict[str
         "৩. Title-এ কখনো গ্রন্থের নাম দুইবার লিখবে না। Title হবে ৭৫ অক্ষরের মধ্যে শক্তিশালী একটি প্রশ্ন বা জীবনঘনিষ্ঠ হুক (শেষে '| হাদিস নং' থাকবে)।\n"
         "৪. Caption-এ থাকবে:\n"
         "   - প্রথম লাইন: দারুণ স্বাভাবিক একটি হুক (যা মানুষ পড়ে থেমে যাবে)\n"
-        "   - মাঝে ১–২ ছোট লাইন: হাদিসের আসল বাস্তব শিক্ষা (নিজে থেকে কিছু বানাবে না)\n"
-        "   - শেষ লাইন: মার্জিত একটি কথা (যেমন: 'সম্পূর্ণ আরবি হাদিস, অনুবাদ ও বিশুদ্ধ সূত্র প্রথম কমেন্টে দেওয়া হয়েছে।')\n"
-        '৫. শুধু এই JSON রিটার্ন করবে: {"title": "...", "hook": "...", "body": "..."}\n\n'
+        "   - body: ১–২ ছোট লাইন হাদিসের আসল বাস্তব শিক্ষা (নিজে থেকে কিছু বানাবে না, কমেন্টের কথা body-তে লিখবে না)\n"
+        "৫. কোনো ইংরেজি শব্দ লিখবে না (একদম খাঁটি বাংলা)।\n"
+        '৬. শুধু এই JSON রিটার্ন করবে: {"title": "...", "hook": "...", "body": "..."}\n\n'
         f"গ্রন্থ: {h.get('book_name_bn', '')} | হাদিস নং: {h.get('hadith_number', '')} | মান: {h.get('grade', '')} ({h.get('grade_source', '')})\n"
         f"রাবী: {h.get('narrator_bn', '')}\n"
         f"হাদিসের মূল অনুবাদ: {str(h.get('bangla_translation') or '')[:450]}\n"
@@ -196,6 +196,14 @@ def _try_gemini_copy(h: dict[str, Any], beats: list[dict[str, Any]]) -> dict[str
             title = strip_emojis(str(parsed.get("title") or ""))
             hook = strip_emojis(str(parsed.get("hook") or ""))
             body = strip_emojis(str(parsed.get("body") or ""))
+            # Reject stray non-Bangla English leakage inside title/hook (other than #Shorts)
+            title_no_tag = re.sub(r"#\w+", "", title)
+            has_stray_en = bool(re.search(r"[A-Za-z]{2,}", title_no_tag))
+            if has_stray_en:
+                continue
+            # Strip duplicate "first comment" CTA if the model echoed it inside body
+            body = re.sub(r"সম্পূর্ণ\s+আরবি\s+হাদিস[^।\n]*কমেন্টে[^।\n]*[।]?", "", body).strip()
+            body = re.sub(r"[ \t]{2,}", " ", body).strip()
             if len(title) >= 12 and len(hook) >= 12:
                 return {"title": title[:96], "hook": hook, "body": body}
         except Exception:
@@ -216,9 +224,11 @@ def build_publish_copy(
 
     ai_copy = _try_gemini_copy(h, beats) if use_ai else None
     if ai_copy:
-        title = ai_copy["title"]
-        if "#Shorts" not in title and len(title) <= 88:
-            title = f"{title} #Shorts"
+        title_base = ai_copy["title"].split("|")[0].strip().rstrip("।")
+        if len(title_base) > 68:
+            title_base = title_base[:68].rsplit(" ", 1)[0].rstrip(" ,;—")
+        ref_tag = f"হাদিস {num}" if num else book
+        title = f"{title_base} | {ref_tag} #Shorts"
         hook = ai_copy["hook"]
         body = ai_copy["body"]
         source = "gemini_editorial"
