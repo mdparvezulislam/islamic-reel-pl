@@ -617,8 +617,47 @@ def build_audio_for_hadith(
         joined_script = "\n\n".join(
             apply_lexicon_for_tts(b["narration_bn"], lexicon_rules).strip() for b in beats
         )
+        # Read user's saved voice & engine preference from SQLite voice_profiles
+        pref_engine = "auto"
+        pref_local_ref: str | None = None
+        try:
+            _pc = sqlite3.connect(str(DB_PATH))
+            _prow = _pc.execute("SELECT config_json FROM voice_profiles WHERE profile_id = 'default' LIMIT 1").fetchone()
+            _pc.close()
+            if _prow and _prow[0]:
+                _pcfg = json.loads(_prow[0])
+                pref_engine = str(_pcfg.get("engine_preference") or "auto").lower()
+                pref_local_ref = str(_pcfg.get("local_voice_id") or "").strip() or None
+        except Exception:
+            pass
+
         full_raw = work / "full_raw.wav"
-        used = synthesize_chunk_verified(client, joined_script, full_raw, voice_name=voice_name, locked_model=None)
+        used = ""
+        if pref_engine == "banglabox":
+            import banglabox_adapter
+            bb_res = banglabox_adapter.synthesize(
+                joined_script, str(full_raw), ref_wav=pref_local_ref,
+                progress_job_id=job_id, progress_start_ts=t0, pct_base=10, pct_end=29,
+            )
+            used = f"banglabox-local:{bb_res.get('ref_used', 'ref_male.wav')}"
+        else:
+            try:
+                used = synthesize_chunk_verified(client, joined_script, full_raw, voice_name=voice_name, locked_model=None)
+            except Exception as gem_exc:
+                if pref_engine == "gemini":
+                    raise gem_exc
+                # 100% SINGLE-VOICE offline fallback via installed BanglaBox MIT zero-shot cloning!
+                import banglabox_adapter
+                bb_st = banglabox_adapter.status()
+                if bb_st.get("weights_installed") and bb_st.get("venv_ready"):
+                    report_progress(True, 12, "BanglaBox Local Voice", "Gemini cooling down — starting chosen local voice", t0, job_id)
+                    bb_res = banglabox_adapter.synthesize(
+                        joined_script, str(full_raw), ref_wav=pref_local_ref,
+                        progress_job_id=job_id, progress_start_ts=t0, pct_base=12, pct_end=29,
+                    )
+                    used = f"banglabox-local:{bb_res.get('ref_used', 'ref_male.wav')}"
+                else:
+                    raise gem_exc
         locked_model = used
         providers_used = [used] * len(beats)
 

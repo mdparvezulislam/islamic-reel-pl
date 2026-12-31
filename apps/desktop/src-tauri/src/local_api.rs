@@ -445,6 +445,10 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
             .filter(|s| !s.is_empty())
             .map(|s| sanitize_name(&percent_decode(s)))
             .collect();
+        if parts.len() >= 3 && parts[0] == "cache" && parts[1] == "voice_previews" {
+            let file_path = ctx.cache_dir.join("voice_previews").join(&parts[2]);
+            return send_file_range(&mut stream, &file_path, &cors, range_hdr, None, is_head).await;
+        }
         if parts.len() >= 3 && (parts[0] == "exports" || parts[0] == "approvals") {
             let file_path = ctx
                 .data_dir
@@ -696,6 +700,35 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
                 "voice-profile-save".into(),
                 "--json".into(),
                 serde_json::to_string(&parsed_body).unwrap_or_else(|_| "{}".into()),
+            ],
+            None,
+        ),
+        ("GET", "/api/voices/local") => (vec!["voices-local".into()], None),
+        ("POST", "/api/voices/select") => (
+            vec![
+                "voices-select".into(),
+                "--engine".into(),
+                json_str(&parsed_body, "engine", "auto"),
+                "--voice-id".into(),
+                json_str(&parsed_body, "voiceId", ""),
+            ],
+            None,
+        ),
+        ("POST", "/api/voices/preview") => (
+            vec![
+                "voices-preview".into(),
+                "--voice-id".into(),
+                json_str(&parsed_body, "voiceId", "builtin:ref_male.wav"),
+            ],
+            None,
+        ),
+        ("POST", "/api/voices/upload") => (
+            vec![
+                "voices-upload".into(),
+                "--filename".into(),
+                json_str(&parsed_body, "filename", "custom_voice.wav"),
+                "--data-b64".into(),
+                json_str(&parsed_body, "dataB64", ""),
             ],
             None,
         ),

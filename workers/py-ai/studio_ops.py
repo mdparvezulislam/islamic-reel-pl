@@ -699,22 +699,9 @@ def cmd_models_status() -> dict:
 
     models = [
         {
-            "id": "qwen3.5:4b",
-            "display_name": "Qwen3.5-4B (Local Ollama)",
-            "purpose": "Routine Bangla rewrites, script drafts, SEO tags (keep_alive=0s verified)",
-            "runtime": "ollama",
-            "license": "Apache-2.0",
-            "commercial_ok": True,
-            "installed": "qwen3.5:4b" in tag_map,
-            "loaded_in_ram": "qwen3.5:4b" in loaded,
-            "size_bytes": int(tag_map.get("qwen3.5:4b", {}).get("size", 4_294_967_296)),
-            "sha256": str(tag_map.get("qwen3.5:4b", {}).get("digest", "ollama-registry"))[:18],
-            "path_hint": "Ollama local store",
-        },
-        {
             "id": "bge-m3",
             "display_name": "BGE-M3 Embedding (1024-dim)",
-            "purpose": "Bangla + Arabic semantic dedupe stored in SQLite hadith_embeddings",
+            "purpose": "Offline Bangla + Arabic semantic dedupe stored in SQLite hadith_embeddings (keep_alive=0s)",
             "runtime": "ollama",
             "license": "MIT",
             "commercial_ok": True,
@@ -744,14 +731,14 @@ def cmd_models_status() -> dict:
         {
             "id": "EMTIAZZ/banglabox-bangladeshi-bangla-tts",
             "display_name": "BanglaBox TTS (Zero-Shot Local Cloning)",
-            "purpose": "0.5% CER Bangladeshi Bangla zero-shot cloning (isolated venv · workers/py-ai/banglabox_adapter.py)",
+            "purpose": "0.5% CER Bangladeshi Bangla offline TTS & voice cloning (isolated venv, 0 MB idle RAM)",
             "runtime": "optional-plugin",
             "license": "MIT (public)",
             "commercial_ok": True,
             "installed": (banglabox_dir / "pretrained_models/t3_cfg.safetensors").exists(),
             "loaded_in_ram": False,
             "size_bytes": banglabox_size or 3_200_000_000,
-            "sha256": "ready-to-install" if banglabox_size <= 50_000_000 else "installed",
+            "sha256": "installed" if (banglabox_dir / "pretrained_models/t3_cfg.safetensors").exists() else "downloading",
             "path_hint": str(banglabox_dir),
         },
     ]
@@ -1486,6 +1473,16 @@ def main() -> None:
     tse = sub.add_parser("tg-send-export")
     tse.add_argument("--job-id", required=True)
 
+    sub.add_parser("voices-local")
+    vsl = sub.add_parser("voices-select")
+    vsl.add_argument("--engine", required=True)
+    vsl.add_argument("--voice-id", default="")
+    vpv = sub.add_parser("voices-preview")
+    vpv.add_argument("--voice-id", required=True)
+    vup = sub.add_parser("voices-upload")
+    vup.add_argument("--filename", required=True)
+    vup.add_argument("--data-b64", required=True)
+
     sub.add_parser("auto-status")
     ast = sub.add_parser("auto-start")
     ast.add_argument("--count", type=int, default=10)
@@ -1627,6 +1624,46 @@ def main() -> None:
     elif args.cmd == "tg-send-export":
         import telegram_bridge
         out = telegram_bridge.send_export_bundle_to_telegram(args.job_id)
+    elif args.cmd == "voices-local":
+        import banglabox_adapter
+        conn = connect_db()
+        row = conn.execute("SELECT config_json FROM voice_profiles WHERE profile_id='default' LIMIT 1").fetchone()
+        conn.close()
+        cfg = json.loads(row[0]) if row and row[0] else {}
+        out = {
+            **banglabox_adapter.status(),
+            "engine_preference": str(cfg.get("engine_preference") or "auto"),
+            "local_voice_id": str(cfg.get("local_voice_id") or "builtin:ref_male.wav"),
+        }
+    elif args.cmd == "voices-select":
+        conn = connect_db()
+        row = conn.execute("SELECT config_json FROM voice_profiles WHERE profile_id='default' LIMIT 1").fetchone()
+        cfg = json.loads(row[0]) if row and row[0] else {"schema_version": "1.0.0", "profile_id": "default"}
+        eng = args.engine.strip().lower()
+        if eng not in ("auto", "banglabox", "gemini"):
+            raise ValueError("engine must be auto, banglabox, or gemini")
+        cfg["engine_preference"] = eng
+        if args.voice_id.strip():
+            cfg["local_voice_id"] = args.voice_id.strip()
+        cfg.setdefault("schema_version", "1.0.0")
+        now = datetime.now(timezone.utc).isoformat()
+        conn.execute(
+            """
+            INSERT INTO voice_profiles (profile_id, schema_version, config_json, updated_at)
+            VALUES ('default', ?, ?, ?)
+            ON CONFLICT(profile_id) DO UPDATE SET config_json=excluded.config_json, updated_at=excluded.updated_at
+            """,
+            (str(cfg["schema_version"]), json.dumps(cfg, ensure_ascii=False), now),
+        )
+        conn.commit()
+        conn.close()
+        out = {"ok": True, "engine_preference": eng, "local_voice_id": cfg.get("local_voice_id", "")}
+    elif args.cmd == "voices-preview":
+        import banglabox_adapter
+        out = banglabox_adapter.preview_voice(args.voice_id)
+    elif args.cmd == "voices-upload":
+        import banglabox_adapter
+        out = banglabox_adapter.save_custom_voice(args.filename, args.data_b64)
     elif args.cmd == "auto-status":
         import daily_automation
         out = daily_automation.read_status()

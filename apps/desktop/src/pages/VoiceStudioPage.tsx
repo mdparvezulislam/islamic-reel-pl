@@ -1,9 +1,28 @@
-import React, { useEffect, useState } from "react";
-import { Loader2, Mic, Plus, Save, Trash2, Wand2 } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
+import { CheckCircle2, Loader2, Mic, Play, Plus, Save, Trash2, Upload, Wand2 } from "lucide-react";
 import type { LexiconEntry } from "@islamic-reel-pl/audio-dictionary";
+import { apiUrl } from "../lib/apiBase";
 import { INITIAL_VOICE_PRESETS } from "../data/demoData";
 import { useStudioStore } from "../stores/studioStore";
 import { Pill, SectionTitle, StudioCard } from "../components/StudioUi";
+
+interface LocalVoiceItem {
+  id: string;
+  file: string;
+  source: "custom" | "builtin";
+  label: string;
+  tag: string;
+  desc: string;
+  preview_url: string | null;
+}
+
+interface LocalVoicesResponse {
+  ok: boolean;
+  ready: boolean;
+  engine_preference: "auto" | "banglabox" | "gemini";
+  local_voice_id: string;
+  voices: LocalVoiceItem[];
+}
 
 export function VoiceStudioPage() {
   const {
@@ -20,7 +39,106 @@ export function VoiceStudioPage() {
     commitLexiconEntry,
     deleteLexiconEntry,
     runOneClickReel,
+    setNotice,
   } = useStudioStore();
+
+  const [localVoices, setLocalVoices] = useState<LocalVoicesResponse | null>(null);
+  const [previewingVoice, setPreviewingVoice] = useState<string | null>(null);
+  const [previewAudioUrl, setPreviewAudioUrl] = useState<string | null>(null);
+  const [previewLabel, setPreviewLabel] = useState<string>("");
+  const [uploadingRef, setUploadingRef] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const loadLocalVoices = async () => {
+    try {
+      const res = await fetch(apiUrl("/api/voices/local"), { cache: "no-store" });
+      if (res.ok) setLocalVoices(await res.json());
+    } catch {
+      // ignore offline
+    }
+  };
+
+  useEffect(() => {
+    void loadLocalVoices();
+  }, []);
+
+  const selectLocalEngineOrVoice = async (
+    engine: "auto" | "banglabox" | "gemini",
+    voiceId?: string
+  ) => {
+    const res = await fetch(apiUrl("/api/voices/select"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ engine, voiceId: voiceId ?? localVoices?.local_voice_id ?? "" }),
+    });
+    if (res.ok) {
+      const j = await res.json();
+      setLocalVoices((prev) =>
+        prev
+          ? { ...prev, engine_preference: j.engine_preference, local_voice_id: j.local_voice_id }
+          : prev
+      );
+      setNotice(
+        `Saved preferred voice: ${j.engine_preference.toUpperCase()}${j.local_voice_id ? ` · ${j.local_voice_id.split(":")[1]}` : ""}`,
+        "success"
+      );
+    }
+  };
+
+  const handlePreviewVoice = async (v: LocalVoiceItem) => {
+    if (v.preview_url) {
+      setPreviewAudioUrl(apiUrl(v.preview_url));
+      setPreviewLabel(v.label);
+      return;
+    }
+    setPreviewingVoice(v.id);
+    try {
+      const res = await fetch(apiUrl("/api/voices/preview"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ voiceId: v.id }),
+      });
+      const j = await res.json();
+      if (j.ok && j.preview_url) {
+        setPreviewAudioUrl(apiUrl(j.preview_url));
+        setPreviewLabel(v.label);
+        await loadLocalVoices();
+      } else {
+        setNotice(j.error || "Preview synthesis failed.", "error");
+      }
+    } finally {
+      setPreviewingVoice(null);
+    }
+  };
+
+  const handleUploadCustomVoice = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingRef(true);
+    try {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      let binary = "";
+      for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
+      const dataB64 = btoa(binary);
+      const res = await fetch(apiUrl("/api/voices/upload"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ filename: file.name, dataB64 }),
+      });
+      const j = await res.json();
+      if (j.ok) {
+        setNotice(`Uploaded custom voice reference: ${j.file}`, "success");
+        await loadLocalVoices();
+        if (j.voice_id) await selectLocalEngineOrVoice("banglabox", j.voice_id);
+      } else {
+        setNotice(j.error || "Upload failed.", "error");
+      }
+    } finally {
+      setUploadingRef(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
 
   const audioExports = vaultExports.filter((e) => Boolean(e.audio_url));
   const [selectedJobId, setSelectedJobId] = useState(audioExports[0]?.job_id ?? "");
@@ -68,6 +186,123 @@ export function VoiceStudioPage() {
 
   return (
     <div className="space-y-5">
+      {/* LOCAL BANGLABOX MULTI-VOICE STUDIO */}
+      <StudioCard className="space-y-4">
+        <SectionTitle
+          title="Local Bangladeshi Bangla Voices (BanglaBox · Offline & Unlimited)"
+          subtitle="Pick your preferred voice engine and single speaker — zero voice mixing, zero API limit, 0 MB idle RAM."
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".wav,.mp3,.m4a,.ogg,.flac"
+                className="hidden"
+                onChange={(e) => void handleUploadCustomVoice(e)}
+              />
+              <button
+                type="button"
+                disabled={uploadingRef}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-semibold border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated text-studio-text"
+              >
+                {uploadingRef ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5 text-studio-accent" />}
+                <span>Upload Voice (10–15s)</span>
+              </button>
+              <Pill tone={localVoices?.ready ? "verified" : "warning"}>
+                {localVoices?.ready ? "BanglaBox Ready" : "Checking…"}
+              </Pill>
+            </div>
+          }
+        />
+
+        {/* Engine Preference Selector */}
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          {[
+            { id: "banglabox" as const, title: "BanglaBox Local Only", sub: "100% offline · unlimited reels" },
+            { id: "auto" as const, title: "Auto Hybrid", sub: "Gemini Charon → BanglaBox fallback" },
+            { id: "gemini" as const, title: "Gemini Cloud Only", sub: "Charon (requires daily quota)" },
+          ].map((eng) => {
+            const active = (localVoices?.engine_preference ?? "auto") === eng.id;
+            return (
+              <button
+                key={eng.id}
+                type="button"
+                onClick={() => void selectLocalEngineOrVoice(eng.id)}
+                className={`p-3 rounded-control border text-left transition-colors ${
+                  active
+                    ? "bg-studio-accent-soft border-studio-accent"
+                    : "bg-studio-elevated border-studio-border hover:border-studio-border-strong"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-studio-text">{eng.title}</span>
+                  {active && <CheckCircle2 className="w-3.5 h-3.5 text-studio-accent shrink-0" />}
+                </div>
+                <p className="text-[11px] text-studio-muted mt-0.5">{eng.sub}</p>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Multiple Local Voices Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+          {(localVoices?.voices ?? []).map((v) => {
+            const selected = localVoices?.local_voice_id === v.id;
+            const busy = previewingVoice === v.id;
+            return (
+              <div
+                key={v.id}
+                className={`p-3.5 rounded-card border flex flex-col justify-between gap-3 transition-colors ${
+                  selected
+                    ? "bg-studio-accent-soft border-studio-accent"
+                    : "bg-studio-elevated border-studio-border hover:border-studio-border-strong"
+                }`}
+              >
+                <div className="space-y-1">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-xs font-semibold text-studio-text leading-snug">{v.label}</span>
+                    {selected && <Pill tone="accent">Active</Pill>}
+                  </div>
+                  <p className="text-[11px] font-mono text-studio-subtle">{v.tag}</p>
+                  <p className="text-[11px] text-studio-muted leading-relaxed">{v.desc}</p>
+                </div>
+                <div className="flex items-center gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => void selectLocalEngineOrVoice("banglabox", v.id)}
+                    className={`flex-1 min-h-[32px] px-2.5 rounded-control text-xs font-semibold border transition-colors ${
+                      selected
+                        ? "bg-studio-accent text-studio-accent-ink border-studio-accent"
+                        : "bg-studio-surface text-studio-text border-studio-border-strong hover:border-studio-accent"
+                    }`}
+                  >
+                    {selected ? "Selected" : "Use Voice"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handlePreviewVoice(v)}
+                    aria-label={`Preview ${v.label}`}
+                    className="inline-flex items-center justify-center gap-1 min-h-[32px] px-2.5 rounded-control text-xs font-medium border border-studio-border-strong bg-studio-surface hover:bg-studio-bg text-studio-text disabled:opacity-50"
+                  >
+                    {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Play className="w-3 h-3 text-studio-accent" />}
+                    <span>Play</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {previewAudioUrl && (
+          <div className="p-3 rounded-control bg-studio-bg border border-studio-border space-y-1.5">
+            <p className="text-[11px] font-semibold text-studio-text">Voice Sample · {previewLabel}</p>
+            <audio key={previewAudioUrl} controls autoPlay src={previewAudioUrl} className="w-full h-10" />
+          </div>
+        )}
+      </StudioCard>
+
       {/* Voice Profile Presets */}
       <StudioCard className="space-y-4">
         <SectionTitle
@@ -176,7 +411,7 @@ export function VoiceStudioPage() {
                   Paragraph Pause
                 </label>
                 <span className="font-mono tabular-nums text-studio-text">
-                  {voiceProfile.paragraph_pause_ms} ms
+                  {voiceProfile.paragraph_pause_ms ?? 600} ms
                 </span>
               </div>
               <input
@@ -185,7 +420,7 @@ export function VoiceStudioPage() {
                 min={200}
                 max={1400}
                 step={50}
-                value={voiceProfile.paragraph_pause_ms}
+                value={voiceProfile.paragraph_pause_ms ?? 600}
                 onChange={(e) => updateVoiceProfile({ paragraph_pause_ms: Number(e.target.value) })}
                 className="w-full"
               />
@@ -197,7 +432,7 @@ export function VoiceStudioPage() {
                   Chunk Gap
                 </label>
                 <span className="font-mono tabular-nums text-studio-text">
-                  {voiceProfile.chunk_pause_ms} ms
+                  {voiceProfile.chunk_pause_ms ?? 280} ms
                 </span>
               </div>
               <input
@@ -206,7 +441,7 @@ export function VoiceStudioPage() {
                 min={100}
                 max={800}
                 step={20}
-                value={voiceProfile.chunk_pause_ms}
+                value={voiceProfile.chunk_pause_ms ?? 280}
                 onChange={(e) => updateVoiceProfile({ chunk_pause_ms: Number(e.target.value) })}
                 className="w-full"
               />
@@ -218,7 +453,7 @@ export function VoiceStudioPage() {
                   Dramatic Silence (Post-Alignment)
                 </label>
                 <span className="font-mono tabular-nums text-studio-rose font-semibold">
-                  {(voiceProfile.pre_lesson_silence_ms / 1000).toFixed(2)} s
+                  {((voiceProfile.pre_lesson_silence_ms ?? 400) / 1000).toFixed(2)} s
                 </span>
               </div>
               <input
@@ -227,7 +462,7 @@ export function VoiceStudioPage() {
                 min={200}
                 max={1000}
                 step={50}
-                value={voiceProfile.pre_lesson_silence_ms}
+                value={voiceProfile.pre_lesson_silence_ms ?? 400}
                 onChange={(e) => updateVoiceProfile({ pre_lesson_silence_ms: Number(e.target.value) })}
                 className="w-full"
               />

@@ -142,10 +142,14 @@ function attachStudioMiddleware(
           .filter(Boolean)
           .map((seg) => path.basename(decodeURIComponent(seg)));
         const bucket = parts[0];
-        if ((bucket !== "exports" && bucket !== "approvals") || parts.length < 3) {
+        let target = "";
+        if (bucket === "cache" && parts[1] === "voice_previews" && parts.length >= 3) {
+          target = path.join(CACHE_DIR, "voice_previews", parts[2]);
+        } else if ((bucket === "exports" || bucket === "approvals") && parts.length >= 3) {
+          target = path.join(DATA_DIR, "vault", bucket, parts[1], parts[2]);
+        } else {
           return sendJson(res, 404, { error: "Invalid media path" });
         }
-        const target = path.join(DATA_DIR, "vault", bucket, parts[1], parts[2]);
         if (!fs.existsSync(target)) return sendJson(res, 404, { error: "Media not found" });
         const ext = path.extname(target).toLowerCase();
         const contentType =
@@ -289,6 +293,42 @@ function attachStudioMiddleware(
         const body = await readJsonBody(req);
         res.setHeader("Content-Type", "application/json; charset=utf-8");
         res.end(await runOps(["voice-profile-save", "--json", JSON.stringify(body)]));
+        return;
+      }
+
+      if (req.method === "GET" && url.pathname === "/api/voices/local") {
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store");
+        res.end(await runOps(["voices-local"]));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/voices/select") {
+        const body = await readJsonBody(req);
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps([
+          "voices-select",
+          "--engine", String(body.engine || "auto"),
+          "--voice-id", String(body.voiceId || ""),
+        ]));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/voices/preview") {
+        const body = await readJsonBody(req);
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps(["voices-preview", "--voice-id", String(body.voiceId || "builtin:ref_male.wav")], 180_000));
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/voices/upload") {
+        const body = await readJsonBody(req);
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.end(await runOps([
+          "voices-upload",
+          "--filename", String(body.filename || "custom_voice.wav"),
+          "--data-b64", String(body.dataB64 || ""),
+        ]));
         return;
       }
 
