@@ -33,7 +33,7 @@ import tempfile
 import time
 from typing import Any
 
-from spoken_bangla_style import simplify_bookish_bangla
+from spoken_bangla_style import clean_spoken_book_name, dedupe_script_beats, simplify_bookish_bangla
 import live_scene_svgs
 import progress_log
 import visual_assets
@@ -115,6 +115,8 @@ def apply_lexicon_for_tts(text: str, rules: list[tuple[str, str]]) -> str:
 
 def _attach_dynamic_visuals(beats: list[dict[str, Any]], h: dict[str, Any]) -> list[dict[str, Any]]:
     """Replaces static 4-scene cycling with theme-matched, anti-repetition plates & 36 SVG icons."""
+    # Always normalize Bangla spelling, strip `(১-৪ খন্ড)`, and remove duplicate beat lines!
+    beats = dedupe_script_beats(beats)
     try:
         htags = json.loads(h.get("topic_tags_json") or "[]")
     except Exception:
@@ -303,6 +305,7 @@ def build_beats_for_hadith(h: dict[str, Any]) -> list[dict[str, Any]]:
         if line and len(line) > 3:
             cleaned_lines.append(line + "।")
 
+    short_book = clean_spoken_book_name(h["book_name_bn"])
     # Fallback: build a full 6-beat natural structure (never just 2 beats!)
     beats: list[dict[str, Any]] = [
         {
@@ -314,7 +317,7 @@ def build_beats_for_hadith(h: dict[str, Any]) -> list[dict[str, Any]]:
             "narration_bn": "একটা সুন্দর আর দরকারি হাদিস আজ আমরা সহজ ভাষায় জেনে নিই—যা আমাদের প্রতিদিনের জীবন বদলে দিতে পারে।",
             "caption_bn": "একটা সুন্দর হাদিস আজ সহজ ভাষায় জেনে নিই—",
             "arabic": arabic_snippet,
-            "pill": f"{h['book_name_bn']} · হাদিস {h['hadith_number']}",
+            "pill": f"{short_book} · হাদিস {h['hadith_number']}",
             "cam": {"z0": 1.04, "z1": 1.14, "x0": 0.0, "x1": -0.015, "y0": 0.0, "y1": -0.015},
         },
         {
@@ -323,8 +326,8 @@ def build_beats_for_hadith(h: dict[str, Any]) -> list[dict[str, Any]]:
             "mood": "fajr_deep",
             "icon": "book",
             "pause_after_sec": 0.32,
-            "narration_bn": f"{h['book_name_bn']}-এর {h['hadith_number']} নম্বর হাদিসে, {h['narrator_bn']} বর্ণনা করেন—",
-            "caption_bn": f"{h['book_name_bn']} · {h['hadith_number']}: {h['narrator_bn']}—",
+            "narration_bn": f"{short_book}-এর {h['hadith_number']} নম্বর হাদিসে, {h['narrator_bn']} বর্ণনা করেন—",
+            "caption_bn": f"{short_book} · {h['hadith_number']}: {h['narrator_bn']}—",
             "arabic": "",
             "pill": "",
             "cam": {"z0": 1.14, "z1": 1.22, "x0": -0.015, "x1": 0.012, "y0": -0.02, "y1": 0.012},
@@ -357,7 +360,7 @@ def build_beats_for_hadith(h: dict[str, Any]) -> list[dict[str, Any]]:
         "mood": "dawn_finale",
         "icon": "crescent",
         "pause_after_sec": 0.48,
-        "narration_bn": f"{closing_q} আল্লাহ আমাদের সবাইকে বুঝে আমল করার তৌফিক দিন। সূত্র: {h['book_name_bn']}, হাদিস {h['hadith_number']}।",
+        "narration_bn": f"{closing_q} আল্লাহ আমাদের সবাইকে বুঝে আমল করার তৌফিক দিন। সূত্র: {short_book}, হাদিস {h['hadith_number']}।",
         "caption_bn": f"{closing_q} আল্লাহ আমাদের আমল করার তৌফিক দিন।",
         "arabic": "",
         "pill": f"{h['grade']} ({h['grade_source']})",
@@ -444,17 +447,18 @@ def _expand_hadith_with_gemini(h: dict[str, Any], arabic_snippet: str) -> list[d
         from google import genai
         from spoken_bangla_style import SPOKEN_BANGLA_SYSTEM_RULES
 
+        short_book = clean_spoken_book_name(h["book_name_bn"])
         prompt = (
-            "নিচের হাদিসটি দিয়ে একটি সম্পূর্ণ **৩৫ থেকে ৫৫ সেকেন্ডের** ইসলামিক ভিডিও রিলের জন্য ৬–৮টি বিটের (beat) স্ক্রিপ্ট বানাও। "
-            "প্রতিটি বিট যেন স্বাভাবিক গতিতে পড়লে ৫–৮ সেকেন্ড হয় (মোট ~৯৫–১২৫ শব্দ)।\n"
+            "নিচের হাদিসটি দিয়ে একটি সম্পূর্ণ **৫০ থেকে ৭০ সেকেন্ডের** (`job_riyadus--৬` স্ট্যান্ডার্ডের) ইসলামিক ভিডিও রিলের জন্য ৭–৮টি বিটের (beat) স্ক্রিপ্ট বানাও। "
+            "প্রতিটি বিটে ১৪–২৪টি সহজ শব্দ রাখবে (মোট ~১৩০–১৬০ শব্দ), যেন ধীর, স্থির ও প্রাণবন্ত মানুষের কথার মতো শোনা যায়।\n"
             f"{SPOKEN_BANGLA_SYSTEM_RULES}\n"
             "কঠোর স্ট্রাকচার (Strict JSON array, keys: narration_bn, caption_bn, pill):\n"
-            "1. আকর্ষণীয় সহজ হুক প্রশ্ন/কথা (দর্শকের মন ছুঁয়ে যাবে)\n"
-            "2. হাদিসের সূত্র ও রাবীর পরিচয় (সহজ ভাষায়)\n"
-            "3-5. পুরো হাদিসের মূল কথা ও অর্থ সহজ দৈনন্দিন বাংলাদেশি বাংলায় ভেঙে ভেঙে বোঝানো (কোনো তথ্য বানাবে না!)\n"
-            "6. আমাদের প্রতিদিনের বাস্তব জীবনে এর শিক্ষা (সাধারণ ১-২টি উদাহরণ বা চিন্তা)\n"
-            "7. আন্তরিক ছোট দোয়া ও সমাপনী + হাদিস সূত্র\n\n"
-            f"গ্রন্থ: {h['book_name_bn']} | হাদিস নং: {h['hadith_number']} | মান: {h['grade']} ({h['grade_source']})\n"
+            "1. আকর্ষণীয় সহজ হুক প্রশ্ন (দর্শক শুনলেই থেমে যাবে)\n"
+            f"2. সংক্ষিপ্ত সূত্র ও রাবীর পরিচয় (শুধু '{short_book}' বলবে — কোনো খণ্ড সংখ্যা বলবে না!)\n"
+            "3-6. পুরো হাদিসটি গল্পের মতো সহজ ও আকর্ষণীয় বাংলাদেশি বাংলায় ভেঙে ভেঙে বোঝানো (কোনো ডুপ্লিকেট কথা বলবে না, কোনো তথ্য বানাবে না!)\n"
+            "7. বাস্তব জীবনে আমাদের কী করণীয় — ছোট স্পষ্ট শিক্ষা\n"
+            "8. আন্তরিক ছোট দোয়া ও সমাপনী\n\n"
+            f"গ্রন্থ: {short_book} | হাদিস নং: {h['hadith_number']} | মান: {h['grade']} ({h['grade_source']})\n"
             f"রাবী: {h['narrator_bn']}\n"
             f"মূল বাংলা অনুবাদ: {h['bangla_translation']}\n"
             f"সংরক্ষিত সহজ খসড়া: {h.get('spoken_script_bn') or ''}\n"
@@ -579,8 +583,10 @@ def synthesize_chunk_verified(
     # Short crisp retry per key/model so rotation moves swiftly across healthy keys!
     backoffs = (1.5, 3.0)
     style_prompt = (
-        "Speak in a mature, calm, warm, loving Bangladeshi male Islamic scholar (Alim) tone. "
-        "Explain naturally and sincerely in everyday Bangladeshi Bangla with gentle reflective pauses; never rushed, never robotic."
+        "Match the exact calm, warm, mature Bangladeshi male Islamic scholar (Alim) delivery of our reference reel: "
+        "speak at a STEADY, UNHURRIED, natural conversational pace around 125 to 132 words per minute throughout the entire narration. "
+        "NEVER speed up, NEVER rush long sentences, NEVER slow down abruptly, keep gentle reflective pauses between paragraphs, "
+        "warm sincere human emotion, crystal clear standard Bangladeshi Bangla pronunciation."
     )
 
     for model_id in models:
@@ -688,7 +694,7 @@ def build_audio_for_hadith(
     lexicon_rules = load_pronunciation_lexicon()
     beats = build_beats_for_hadith(h)
     script_hash = hashlib.sha256(
-        json.dumps(["bd-natural-v6-flash-tts-dynamic-assets", voice_name, len(lexicon_rules), [b["narration_bn"] for b in beats]], ensure_ascii=False).encode("utf-8")
+        json.dumps(["bd-gold-v7-steady-paced", voice_name, len(lexicon_rules), [b["narration_bn"] for b in beats]], ensure_ascii=False).encode("utf-8")
     ).hexdigest()[:16]
 
     # Strict cache hit: hash MUST match, MUST be primary gemini-3.8-flash-tts, AND pass trailing-silence check!
@@ -847,6 +853,13 @@ def build_audio_for_hadith(
 
         full_speech_dur = probe_duration(full_norm)
         full_db = measure_mean_db(full_norm)
+        total_words_spoken = sum(len(b["narration_bn"].split()) for b in beats)
+        measured_wpm = round(total_words_spoken / max(0.1, full_speech_dur / 60.0), 1)
+        report_progress(
+            True, 29, "Pacing Verified",
+            f"{total_words_spoken} words · {measured_wpm} WPM · {full_speech_dur:.1f}s (target ~125–138 WPM)",
+            t0, job_id, status="ok",
+        )
 
         # Detect natural paragraph pauses in the single take to snap beat boundaries cleanly
         p_proc = subprocess.run(

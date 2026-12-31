@@ -388,7 +388,7 @@ const SCENE_URLS = {scene_urls_json};
 const BEATS = MANIFEST.beats;
 const TOTAL_DUR = MANIFEST.duration_sec;
 
-document.getElementById('badge-book').textContent = MANIFEST.book_name_bn;
+document.getElementById('badge-book').textContent = (MANIFEST.book_name_bn || '').replace(/\\s*[\\(\\[]\\s*[০-৯0-9মর্থদয়]+\\s*[-–— থেকে]+\\s*[০-৯0-9মর্থদয়]+\\s*(?:খণ্ড|খন্ড)?\\s*[\\)\\]]/g, '').trim();
 document.getElementById('badge-num').textContent = 'হাদিস নং: ' + MANIFEST.hadith_number;
 document.getElementById('badge-grade').textContent = MANIFEST.grade + ' (' + MANIFEST.grade_source + ')';
 

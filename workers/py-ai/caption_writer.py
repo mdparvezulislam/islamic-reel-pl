@@ -92,7 +92,8 @@ def _extract_hook_and_lesson(beats: list[dict[str, Any]], h: dict[str, Any]) -> 
 
 
 def _build_first_comment(h: dict[str, Any]) -> str:
-    book = str(h.get("book_name_bn") or "").strip()
+    from spoken_bangla_style import clean_spoken_book_name
+    book = clean_spoken_book_name(str(h.get("book_name_bn") or "").strip())
     num = str(h.get("hadith_number") or "").strip()
     chapter = _clean_chapter(str(h.get("chapter_bn") or ""), book)
     narrator = str(h.get("narrator_bn") or "").strip()
@@ -216,9 +217,10 @@ def build_publish_copy(
     beats: list[dict[str, Any]] | None = None,
     use_ai: bool = True,
 ) -> dict[str, Any]:
+    from spoken_bangla_style import clean_spoken_book_name
     beats = beats or []
     num = str(h.get("hadith_number") or "").strip()
-    book = str(h.get("book_name_bn") or "হাদিস").strip()
+    book = clean_spoken_book_name(str(h.get("book_name_bn") or "হাদিস").strip())
     hashtags = _smart_hashtags(h)
     first_comment = _build_first_comment(h)
 
