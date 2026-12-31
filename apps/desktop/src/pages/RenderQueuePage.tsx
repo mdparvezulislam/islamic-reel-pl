@@ -53,6 +53,7 @@ export function RenderQueuePage() {
     isBusyAction,
     hydrateFromVault,
     runOneClickReel,
+    startBackgroundPublish,
     deleteExportLive,
     cleanupBrokenExports,
     openVaultPath,
@@ -76,7 +77,6 @@ export function RenderQueuePage() {
   const [pubTitle, setPubTitle] = useState("");
   const [pubDesc, setPubDesc] = useState("");
   const [pubComment, setPubComment] = useState("");
-  const [publishing, setPublishing] = useState(false);
   const [pubResults, setPubResults] = useState<PublishResultRow[] | null>(null);
   const [pubLive, setPubLive] = useState<{ pct: number; stage: string; detail: string; elapsed: number } | null>(null);
 
@@ -163,62 +163,18 @@ export function RenderQueuePage() {
 
   const executePublish = async () => {
     if (!pubTarget) return;
-    setPublishing(true);
+    const payload = {
+      jobId: pubTarget.job_id,
+      platform: pubPlatform,
+      mode: pubMode,
+      title: pubTitle,
+      description: pubDesc,
+      comment: pubComment,
+    };
+    setPubTarget(null);
+    setPubLive(null);
     setPubResults(null);
-    setPubLive({ pct: 76, stage: "Starting Publish", detail: `Preparing ${pubPlatform} (${pubMode})…`, elapsed: 0 });
-    const poll = window.setInterval(async () => {
-      try {
-        const pr = await fetch(apiUrl("/api/automation/progress"), { cache: "no-store" });
-        if (pr.ok) {
-          const pd = await pr.json();
-          setPubLive({
-            pct: Number(pd.pct || 78),
-            stage: String(pd.stage || "Uploading"),
-            detail: String(pd.detail || ""),
-            elapsed: Number(pd.elapsed_sec || 0),
-          });
-        }
-      } catch {
-        // ignore transient poll glitch
-      }
-    }, 650);
-    try {
-      const res = await fetch(apiUrl("/api/publish/direct"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          jobId: pubTarget.job_id,
-          platform: pubPlatform,
-          mode: pubMode,
-          title: pubTitle,
-          description: pubDesc,
-          comment: pubComment,
-        }),
-      });
-      const json = await res.json();
-      setPubResults(json.results || []);
-      setPubLive({
-        pct: 100,
-        stage: json.ok ? "Published" : "Finished with warning",
-        detail: `Completed in ${json.elapsed_sec ?? 0}s`,
-        elapsed: Number(json.elapsed_sec || 0),
-      });
-      await hydrateFromVault(true);
-      setNotice(
-        json.ok
-          ? pubMode === "live"
-            ? `Published ${pubTarget.job_id} to ${pubPlatform} + Telegram!`
-            : `Draft staged cleanly for ${pubTarget.job_id} (${pubPlatform}).`
-          : `Some publish step returned an error — check modal details.`,
-        json.ok ? "success" : "error"
-      );
-    } catch (err) {
-      setPubLive({ pct: 0, stage: "Publish Error", detail: err instanceof Error ? err.message : String(err), elapsed: 0 });
-      setNotice(`Publish failed: ${err instanceof Error ? err.message : String(err)}`, "error");
-    } finally {
-      window.clearInterval(poll);
-      setPublishing(false);
-    }
+    void startBackgroundPublish(payload);
   };
 
   const handleSendTelegram = async (jobId: string) => {
@@ -785,12 +741,11 @@ export function RenderQueuePage() {
               </button>
               <button
                 type="button"
-                disabled={publishing}
                 onClick={() => void executePublish()}
                 className="inline-flex items-center gap-1.5 min-h-[38px] px-4 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover disabled:opacity-50"
               >
-                {publishing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-                <span>{pubMode === "live" ? "Publish Live Now" : "Verify & Stage Draft"}</span>
+                <Send className="w-3.5 h-3.5" />
+                <span>{pubMode === "live" ? "Publish in Background" : "Verify & Stage Draft"}</span>
               </button>
             </div>
           </div>

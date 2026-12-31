@@ -143,7 +143,26 @@ def _pick_next_hadiths(count: int) -> list[dict[str, Any]]:
 def run_batch(count: int = 10, send_telegram: bool = True, backup_db: bool = True) -> dict[str, Any]:
     count = max(1, min(20, int(count)))
     PAUSE_FILE.unlink(missing_ok=True)
-    targets = _pick_next_hadiths(count)
+    try:
+        import daily_planner_10
+        plan = daily_planner_10.get_or_build_plan(force_refresh=False)
+        slot_ids = [s["hadith_id"] for s in plan.get("slots", []) if s.get("status") == "QUEUED"][:count]
+        if slot_ids:
+            targets = [
+                {
+                    "id": s["hadith_id"],
+                    "book_name_bn": s["book_name_bn"],
+                    "hadith_number": s["hadith_number"],
+                    "grade": s["grade"],
+                    "grade_source": s["grade_source"],
+                }
+                for s in plan.get("slots", [])
+                if s.get("hadith_id") in slot_ids
+            ]
+        else:
+            targets = _pick_next_hadiths(count)
+    except Exception:
+        targets = _pick_next_hadiths(count)
 
     state: dict[str, Any] = {
         "status": "RUNNING",

@@ -30,6 +30,8 @@ export function App() {
     lastActionNotice,
     noticeTone,
     renderProgress,
+    bgPublish,
+    dismissBgPublish,
     setNotice,
     togglePlaying,
     undo,
@@ -193,6 +195,80 @@ export function App() {
           {activeRoute === "settings" && <StorageSettingsPage />}
         </main>
       </div>
+
+      {/* Minimal Floating Background Publish Pill — never blocks work */}
+      {bgPublish && (
+        <div
+          role="status"
+          aria-live="polite"
+          className={`fixed bottom-4 left-4 z-50 w-[min(360px,calc(100vw-2rem))] rounded-card border shadow-studio-pop px-3.5 py-2.5 text-xs space-y-1.5 ${
+            bgPublish.active
+              ? "bg-studio-surface border-studio-accent"
+              : bgPublish.ok
+                ? "bg-studio-surface border-studio-verified"
+                : "bg-studio-danger-soft border-studio-danger"
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-studio-text truncate">
+              {bgPublish.stage} · <span className="font-mono text-[11px]">{bgPublish.job_id}</span>
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="font-mono text-[11px] tabular-nums text-studio-accent">
+                {bgPublish.pct}% · {bgPublish.elapsed_sec.toFixed(0)}s
+              </span>
+              {!bgPublish.active && (
+                <button
+                  type="button"
+                  aria-label="Dismiss publish status"
+                  onClick={dismissBgPublish}
+                  className="p-0.5 rounded hover:bg-studio-elevated text-studio-muted"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="h-1 w-full rounded-full bg-studio-elevated overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-300 ${
+                bgPublish.ok === false ? "bg-studio-danger" : bgPublish.ok ? "bg-studio-verified" : "bg-studio-accent"
+              }`}
+              style={{ width: `${Math.max(5, bgPublish.pct)}%` }}
+            />
+          </div>
+          <p className="text-[11px] text-studio-muted truncate">{bgPublish.detail}</p>
+          {!bgPublish.active && bgPublish.results.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {bgPublish.results.map((r, i) =>
+                r.url ? (
+                  <a
+                    key={i}
+                    href={r.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="px-1.5 py-0.5 rounded bg-studio-verified-soft text-studio-verified font-mono text-[10px] hover:underline"
+                  >
+                    {r.platform.toUpperCase()} ↗
+                  </a>
+                ) : (
+                  <span
+                    key={i}
+                    title={r.error || r.status}
+                    className={`px-1.5 py-0.5 rounded font-mono text-[10px] ${
+                      r.status === "published" || r.status === "draft_ready"
+                        ? "bg-studio-verified-soft text-studio-verified"
+                        : "bg-studio-surface text-studio-danger border border-studio-danger/40"
+                    }`}
+                  >
+                    {r.platform.toUpperCase()}: {r.status}
+                  </span>
+                )
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Floating bottom-right toast — never shifts page layout */}
       {lastActionNotice && (

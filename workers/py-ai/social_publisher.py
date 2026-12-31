@@ -191,6 +191,11 @@ def post_facebook_first_comment(
         return {"status": "posted", "comment_id": str(resp.json().get("id") or "")}
 
 
+def _raise_with_body(resp: httpx.Response, label: str) -> None:
+    if resp.status_code >= 400:
+        raise RuntimeError(f"{label} HTTP {resp.status_code}: {resp.text[:220]}")
+
+
 def publish_facebook_reel(
     mp4_path: Path,
     description_bn: str,
@@ -217,34 +222,35 @@ def publish_facebook_reel(
         }
 
     page_token = _resolve_fb_page_token(page_id, token, version)
-    video_bytes = mp4_path.read_bytes()
-    file_size = len(video_bytes)
+    file_size = mp4_path.stat().st_size
+    timeout = httpx.Timeout(connect=10.0, read=120.0, write=120.0, pool=10.0)
 
-    with httpx.Client(timeout=180.0) as client:
+    with httpx.Client(timeout=timeout) as client:
         # Phase 1: start upload session
         r1 = client.post(
             f"https://graph.facebook.com/{version}/{page_id}/video_reels",
             data={"upload_phase": "start", "access_token": page_token},
         )
-        r1.raise_for_status()
+        _raise_with_body(r1, "Facebook start")
         j1 = r1.json()
         video_id = str(j1.get("video_id") or "")
         upload_url = str(j1.get("upload_url") or f"https://rupload.facebook.com/video-upload/{version}/{video_id}")
         if not video_id:
             raise RuntimeError("Facebook did not return video_id")
 
-        # Phase 2: binary upload
-        r2 = client.post(
-            upload_url,
-            headers={
-                "Authorization": f"OAuth {page_token}",
-                "offset": "0",
-                "file_size": str(file_size),
-                "Content-Type": "application/octet-stream",
-            },
-            content=video_bytes,
-        )
-        r2.raise_for_status()
+        # Phase 2: streamed binary upload (zero full-file RAM copy!)
+        with mp4_path.open("rb") as fh:
+            r2 = client.post(
+                upload_url,
+                headers={
+                    "Authorization": f"OAuth {page_token}",
+                    "offset": "0",
+                    "file_size": str(file_size),
+                    "Content-Type": "application/octet-stream",
+                },
+                content=fh,
+            )
+        _raise_with_body(r2, "Facebook upload")
 
         # Phase 3: finish & publish
         r3 = client.post(
@@ -257,7 +263,7 @@ def publish_facebook_reel(
                 "access_token": page_token,
             },
         )
-        r3.raise_for_status()
+        _raise_with_body(r3, "Facebook finish")
 
     comment_res = None
     if first_comment_bn.strip():
@@ -339,7 +345,8 @@ def publish_youtube_short(
     client_secret = creds.get("client_secret", "")
     token_uri = creds.get("token_uri", "https://oauth2.googleapis.com/token")
 
-    with httpx.Client(timeout=180.0) as client:
+    timeout = httpx.Timeout(connect=10.0, read=120.0, write=120.0, pool=10.0)
+    with httpx.Client(timeout=timeout) as client:
         tok_resp = client.post(
             token_uri,
             data={
@@ -349,30 +356,31 @@ def publish_youtube_short(
                 "grant_type": "refresh_token",
             },
         )
-        tok_resp.raise_for_status()
+        _raise_with_body(tok_resp, "YouTube OAuth")
         access_token = tok_resp.json()["access_token"]
 
         meta = build_youtube_metadata(title_bn, description_bn, hashtags or ["Hadith", "IslamicShorts", "BanglaHadith"])
-        video_bytes = mp4_path.read_bytes()
+        file_size = mp4_path.stat().st_size
         init_resp = client.post(
             "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
             headers={
                 "Authorization": f"Bearer {access_token}",
                 "Content-Type": "application/json; charset=UTF-8",
-                "X-Upload-Content-Length": str(len(video_bytes)),
+                "X-Upload-Content-Length": str(file_size),
                 "X-Upload-Content-Type": "video/mp4",
             },
             json=meta,
         )
-        init_resp.raise_for_status()
+        _raise_with_body(init_resp, "YouTube init")
         upload_loc = init_resp.headers["Location"]
 
-        up_resp = client.put(
-            upload_loc,
-            headers={"Content-Type": "video/mp4", "Content-Length": str(len(video_bytes))},
-            content=video_bytes,
-        )
-        up_resp.raise_for_status()
+        with mp4_path.open("rb") as fh:
+            up_resp = client.put(
+                upload_loc,
+                headers={"Content-Type": "video/mp4", "Content-Length": str(file_size)},
+                content=fh,
+            )
+        _raise_with_body(up_resp, "YouTube upload")
         vid_id = str(up_resp.json().get("id") or "")
 
     return {

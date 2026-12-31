@@ -191,6 +191,19 @@ export interface RenderProgressStep {
   elapsed_sec: number;
 }
 
+export interface BgPublishState {
+  active: boolean;
+  job_id: string;
+  platform: string;
+  mode: "draft" | "live";
+  pct: number;
+  stage: string;
+  detail: string;
+  elapsed_sec: number;
+  ok?: boolean;
+  results: Array<{ platform: string; status: string; url?: string; error?: string }>;
+}
+
 export interface RenderProgress {
   active: boolean;
   pct: number;
@@ -329,6 +342,7 @@ interface StudioState {
   isHydrating: boolean;
   isBusyAction: boolean;
   renderProgress: RenderProgress | null;
+  bgPublish: BgPublishState | null;
   dataDirDisplay: string;
   cacheDirDisplay: string;
 
@@ -340,6 +354,15 @@ interface StudioState {
   approveHadithLive: (id: string) => Promise<void>;
   generateScriptDraft: (id: string, engine?: "auto" | "ollama" | "gemini") => Promise<void>;
   approveScriptLive: (id: string, script: string) => Promise<void>;
+  startBackgroundPublish: (payload: {
+    jobId: string;
+    platform: "facebook" | "youtube" | "both" | "kit";
+    mode: "draft" | "live";
+    title: string;
+    description: string;
+    comment: string;
+  }) => Promise<void>;
+  dismissBgPublish: () => void;
   runOneClickReel: (id: string, forceVoice?: boolean) => Promise<void>;
   saveVoiceProfileLive: (profile: VoiceProfile) => Promise<void>;
   createPublishDraft: (jobId: string, platform: "both" | "youtube" | "facebook") => Promise<void>;
@@ -456,6 +479,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   isHydrating: true,
   isBusyAction: false,
   renderProgress: null,
+  bgPublish: null,
   dataDirDisplay: "~/Library/Application Support/com.projuktilabs.islamic-reel-pl",
   cacheDirDisplay: "~/Library/Caches/com.projuktilabs.islamic-reel-pl",
 
@@ -757,6 +781,103 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         lastActionNotice: `Approval error: ${err instanceof Error ? err.message : String(err)}`,
         noticeTone: "error",
       });
+    }
+  },
+
+  dismissBgPublish: () => set({ bgPublish: null }),
+
+  startBackgroundPublish: async ({ jobId, platform, mode, title, description, comment }) => {
+    set({
+      bgPublish: {
+        active: true,
+        job_id: jobId,
+        platform,
+        mode,
+        pct: 78,
+        stage: "Publishing",
+        detail: `Uploading ${platform === "both" ? "FB + YT + TG" : platform.toUpperCase()} in parallel…`,
+        elapsed_sec: 0,
+        results: [],
+      },
+    });
+    const t0 = Date.now();
+    const poll = window.setInterval(async () => {
+      try {
+        const pr = await fetch(apiUrl("/api/automation/progress"), { cache: "no-store" });
+        if (pr.ok) {
+          const pd = await pr.json();
+          const cur = get().bgPublish;
+          if (!cur || !cur.active) return;
+          set({
+            bgPublish: {
+              ...cur,
+              pct: Math.max(cur.pct, Number(pd.pct || cur.pct)),
+              stage: String(pd.stage || cur.stage),
+              detail: String(pd.detail || cur.detail),
+              elapsed_sec: Number(((Date.now() - t0) / 1000).toFixed(1)),
+            },
+          });
+        }
+      } catch {
+        // ignore transient poll glitch
+      }
+    }, 650);
+
+    try {
+      const res = await fetch(apiUrl("/api/publish/direct"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ jobId, platform, mode, title, description, comment }),
+      });
+      const json = await res.json();
+      const rows = Array.isArray(json.results)
+        ? json.results
+        : json.error
+          ? [{ platform, status: "error", error: String(json.error) }]
+          : [];
+      const elapsed = Number(json.elapsed_sec ?? ((Date.now() - t0) / 1000).toFixed(1));
+      const ok = Boolean(res.ok && json.ok);
+      set({
+        bgPublish: {
+          active: false,
+          job_id: jobId,
+          platform,
+          mode,
+          pct: 100,
+          stage: ok ? "Published" : "Publish Warning",
+          detail: ok
+            ? `${platform === "both" ? "FB + YT + TG" : platform.toUpperCase()} done in ${elapsed}s`
+            : String(json.error || rows.find((r: { error?: string }) => r.error)?.error || "Check platform status"),
+          elapsed_sec: elapsed,
+          ok,
+          results: rows,
+        },
+        lastActionNotice: ok
+          ? `Published ${jobId} in background (${elapsed}s).`
+          : `Publish warning for ${jobId}: ${String(json.error || "see status pill")}`,
+        noticeTone: ok ? "success" : "error",
+      });
+      await get().hydrateFromVault(true);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      set({
+        bgPublish: {
+          active: false,
+          job_id: jobId,
+          platform,
+          mode,
+          pct: 0,
+          stage: "Publish Failed",
+          detail: msg,
+          elapsed_sec: Number(((Date.now() - t0) / 1000).toFixed(1)),
+          ok: false,
+          results: [{ platform, status: "error", error: msg }],
+        },
+        lastActionNotice: `Publish failed: ${msg}`,
+        noticeTone: "error",
+      });
+    } finally {
+      window.clearInterval(poll);
     }
   },
 

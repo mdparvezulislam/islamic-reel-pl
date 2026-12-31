@@ -1001,107 +1001,113 @@ def cmd_publish_direct(
 
     is_live = mode.strip().lower() == "live"
     targets = ["facebook", "youtube"] if platform == "both" else [platform]
+    include_tg = bool(is_live and platform in ("facebook", "youtube", "both"))
     results = []
     now = datetime.now(timezone.utc).isoformat()
     overall_ok = True
     pub_t0 = time.time()
+    import concurrent.futures
     import progress_log
 
+    all_labels = list(targets) + (["telegram"] if include_tg else [])
     progress_log.push_progress(
-        active=True, pct=78, stage="Publishing Started",
-        detail=f"Preparing {', '.join(targets)} ({mode}) · {safe_job}",
+        active=True, pct=78, stage="Publishing Parallel",
+        detail=f"Uploading {', '.join(x.upper() for x in all_labels)} simultaneously ({mode}) · {round(mp4.stat().st_size / (1024*1024), 1)} MB",
         start_ts=pub_t0, job_id=safe_job, status="active",
     )
 
-    for tidx, plat in enumerate(targets):
-        idem_key = hashlib.sha256(f"{hadith_id}|cinema_v4|{plat}|9x16|{mode}".encode("utf-8")).hexdigest()
-        pct_now = 82 if plat == "facebook" else (90 if plat == "youtube" else 86)
-        eta_label = "~15s left" if plat == "facebook" else "~10s left"
-        progress_log.push_progress(
-            active=True, pct=pct_now,
-            stage=f"Uploading {plat.title()}",
-            detail=f"{'Live upload + Arabic comment' if plat == 'facebook' else 'Resumable upload'} ({eta_label})",
-            start_ts=pub_t0, job_id=safe_job, status="active",
-        )
-        try:
-            if plat == "facebook":
-                r = social_publisher.publish_facebook_reel(mp4, desc, comment, live=is_live)
-            elif plat == "youtube":
-                r = social_publisher.publish_youtube_short(mp4, title, desc, live=is_live)
-            else:
-                r = {"status": "export_kit_ready", "platform": plat, "caption": desc, "first_comment": comment}
-            status_db = "CONFIRMED" if r.get("status") == "published" else "PENDING"
-            conn.execute(
-                """
-                INSERT INTO publish_attempts (idempotency_key, job_id, platform, status, attempt_count, last_error_redacted, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 1, NULL, ?, ?)
-                ON CONFLICT(idempotency_key) DO UPDATE SET
-                  status=excluded.status, attempt_count=attempt_count+1, last_error_redacted=NULL, updated_at=excluded.updated_at
-                """,
-                (idem_key, safe_job, plat, status_db, now, now),
-            )
-            progress_log.push_progress(
-                active=True, pct=pct_now + 4,
-                stage=f"{plat.title()} Done",
-                detail=f"{r.get('status', 'ok')}" + (f" · {r.get('url')}" if r.get("url") else ""),
-                start_ts=pub_t0, job_id=safe_job, status="ok",
-            )
-            results.append({**r, "idempotency_key": idem_key})
-        except Exception as exc:
-            overall_ok = False
-            err_msg = str(exc)[:220]
-            conn.execute(
-                """
-                INSERT INTO publish_attempts (idempotency_key, job_id, platform, status, attempt_count, last_error_redacted, created_at, updated_at)
-                VALUES (?, ?, ?, 'FAILED', 1, ?, ?, ?)
-                ON CONFLICT(idempotency_key) DO UPDATE SET
-                  status='FAILED', attempt_count=attempt_count+1, last_error_redacted=excluded.last_error_redacted, updated_at=excluded.updated_at
-                """,
-                (idem_key, safe_job, plat, err_msg, now, now),
-            )
-            progress_log.push_progress(
-                active=True, pct=pct_now + 3,
-                stage=f"{plat.title()} Failed",
-                detail=err_msg[:180],
-                start_ts=pub_t0, job_id=safe_job, status="error", error_detail=err_msg,
-            )
-            results.append({"status": "error", "platform": plat, "error": err_msg, "idempotency_key": idem_key})
-
-    # Automatically deliver to Telegram on every Live publish too (zero double failure!)
-    if is_live and platform in ("facebook", "youtube", "both"):
-        progress_log.push_progress(
-            active=True, pct=96, stage="Sending Telegram",
-            detail="Delivering video + verbatim Arabic reference (~6s left)",
-            start_ts=pub_t0, job_id=safe_job, status="active",
-        )
-        try:
+    def _run_one(plat: str) -> dict:
+        if plat == "facebook":
+            return social_publisher.publish_facebook_reel(mp4, desc, comment, live=is_live)
+        if plat == "youtube":
+            return social_publisher.publish_youtube_short(mp4, title, desc, live=is_live)
+        if plat == "telegram":
             import telegram_bridge
             tg = telegram_bridge.send_export_bundle_to_telegram(safe_job)
-            results.append({"platform": "telegram", "status": "published" if tg.get("ok") else "skipped", "error": tg.get("error")})
-            progress_log.push_progress(
-                active=False, pct=100,
-                stage="Publish Complete" if overall_ok else "Publish Partial",
-                detail=f"Finished {', '.join(targets)} + Telegram in {round(time.time() - pub_t0, 1)}s",
-                start_ts=pub_t0, job_id=safe_job, status="ok" if overall_ok else "warn",
-            )
-        except Exception as tg_exc:
-            results.append({"platform": "telegram", "status": "error", "error": str(tg_exc)[:180]})
-            progress_log.push_progress(
-                active=False, pct=100, stage="Publish Partial",
-                detail=f"Telegram skipped: {str(tg_exc)[:120]}",
-                start_ts=pub_t0, job_id=safe_job, status="warn",
-            )
-    else:
-        progress_log.push_progress(
-            active=False, pct=100,
-            stage="Publish Complete" if overall_ok else "Publish Failed",
-            detail=f"Finished {', '.join(targets)} ({mode}) in {round(time.time() - pub_t0, 1)}s",
-            start_ts=pub_t0, job_id=safe_job, status="ok" if overall_ok else "error",
-        )
+            return {
+                "platform": "telegram",
+                "status": "published" if tg.get("ok") else "error",
+                "error": tg.get("error"),
+            }
+        return {"status": "export_kit_ready", "platform": plat, "caption": desc, "first_comment": comment}
+
+    done_count = 0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        futs = {pool.submit(_run_one, plat): plat for plat in all_labels}
+        for fut in concurrent.futures.as_completed(futs):
+            plat = futs[fut]
+            done_count += 1
+            pct_now = 78 + int((done_count / max(1, len(all_labels))) * 20)
+            if plat == "telegram":
+                try:
+                    r = fut.result()
+                    if r.get("status") != "published":
+                        progress_log.push_progress(
+                            active=done_count < len(all_labels), pct=pct_now,
+                            stage="Telegram Note", detail=str(r.get("error") or "skipped")[:140],
+                            start_ts=pub_t0, job_id=safe_job, status="warn",
+                        )
+                    else:
+                        progress_log.push_progress(
+                            active=done_count < len(all_labels), pct=pct_now,
+                            stage="Telegram Sent", detail="Video + Arabic reference delivered",
+                            start_ts=pub_t0, job_id=safe_job, status="ok",
+                        )
+                    results.append(r)
+                except Exception as exc:
+                    results.append({"platform": "telegram", "status": "error", "error": str(exc)[:220]})
+                continue
+
+            idem_key = hashlib.sha256(f"{hadith_id}|cinema_v4|{plat}|9x16|{mode}".encode("utf-8")).hexdigest()
+            try:
+                r = fut.result()
+                status_db = "CONFIRMED" if r.get("status") == "published" else "PENDING"
+                conn.execute(
+                    """
+                    INSERT INTO publish_attempts (idempotency_key, job_id, platform, status, attempt_count, last_error_redacted, created_at, updated_at)
+                    VALUES (?, ?, ?, ?, 1, NULL, ?, ?)
+                    ON CONFLICT(idempotency_key) DO UPDATE SET
+                      status=excluded.status, attempt_count=attempt_count+1, last_error_redacted=NULL, updated_at=excluded.updated_at
+                    """,
+                    (idem_key, safe_job, plat, status_db, now, now),
+                )
+                progress_log.push_progress(
+                    active=done_count < len(all_labels), pct=pct_now,
+                    stage=f"{plat.title()} Done",
+                    detail=f"{r.get('status', 'ok')}" + (f" · {r.get('url')}" if r.get("url") else ""),
+                    start_ts=pub_t0, job_id=safe_job, status="ok",
+                )
+                results.append({**r, "idempotency_key": idem_key})
+            except Exception as exc:
+                overall_ok = False
+                err_msg = str(exc)[:240]
+                conn.execute(
+                    """
+                    INSERT INTO publish_attempts (idempotency_key, job_id, platform, status, attempt_count, last_error_redacted, created_at, updated_at)
+                    VALUES (?, ?, ?, 'FAILED', 1, ?, ?, ?)
+                    ON CONFLICT(idempotency_key) DO UPDATE SET
+                      status='FAILED', attempt_count=attempt_count+1, last_error_redacted=excluded.last_error_redacted, updated_at=excluded.updated_at
+                    """,
+                    (idem_key, safe_job, plat, err_msg, now, now),
+                )
+                progress_log.push_progress(
+                    active=done_count < len(all_labels), pct=pct_now,
+                    stage=f"{plat.title()} Failed", detail=err_msg[:180],
+                    start_ts=pub_t0, job_id=safe_job, status="error", error_detail=err_msg,
+                )
+                results.append({"status": "error", "platform": plat, "error": err_msg, "idempotency_key": idem_key})
+
+    elapsed_pub = round(time.time() - pub_t0, 1)
+    progress_log.push_progress(
+        active=False, pct=100,
+        stage="Publish Complete" if overall_ok else "Publish Partial",
+        detail=f"Done ({', '.join(x.upper() for x in all_labels)}) in {elapsed_pub}s",
+        start_ts=pub_t0, job_id=safe_job, status="ok" if overall_ok else "warn",
+    )
 
     conn.commit()
     conn.close()
-    return {"ok": overall_ok, "mode": mode, "results": results, "elapsed_sec": round(time.time() - pub_t0, 1)}
+    return {"ok": overall_ok, "mode": mode, "results": results, "elapsed_sec": elapsed_pub}
 
 
 def cmd_connect_save(key: str, value: str) -> dict:
@@ -1694,6 +1700,8 @@ def main() -> None:
     ais.add_argument("--minute", type=int, default=0)
     ais.add_argument("--count", type=int, default=10)
     sub.add_parser("auto-remove-schedule")
+    sub.add_parser("daily-plan")
+    sub.add_parser("daily-plan-refresh")
 
     de = sub.add_parser("delete-export")
     de.add_argument("--job-id", required=True)
@@ -1891,6 +1899,12 @@ def main() -> None:
     elif args.cmd == "auto-remove-schedule":
         import daily_automation
         out = daily_automation.uninstall_launchd()
+    elif args.cmd == "daily-plan":
+        import daily_planner_10
+        out = daily_planner_10.get_or_build_plan(force_refresh=False)
+    elif args.cmd == "daily-plan-refresh":
+        import daily_planner_10
+        out = daily_planner_10.get_or_build_plan(force_refresh=True)
     elif args.cmd == "delete-export":
         out = cmd_delete_export(args.job_id)
     elif args.cmd == "cleanup-exports":

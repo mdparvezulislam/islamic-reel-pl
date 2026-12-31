@@ -866,6 +866,8 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
             ],
             None,
         ),
+        ("GET", "/api/daily-plan") => (vec!["daily-plan".into()], None),
+        ("POST", "/api/daily-plan/refresh") => (vec!["daily-plan-refresh".into()], None),
         ("GET", "/api/automation/status") => (vec!["auto-status".into()], None),
         ("POST", "/api/automation/start") => {
             let mut a = vec![

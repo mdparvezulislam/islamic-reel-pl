@@ -27,6 +27,8 @@ export function HadithVaultPage() {
   const {
     hadiths,
     books,
+    vaultExports,
+    publishAttempts,
     selectedHadithId,
     settings,
     isLiveVault,
@@ -42,8 +44,25 @@ export function HadithVaultPage() {
   const copy = UI_COPY[settings.locale];
 
   const [query, setQuery] = useState("");
-  const [statusFilter, setStatusFilter] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState("FRESH");
   const [vaultLimit, setVaultLimit] = useState(60);
+
+  // Instant lookup sets: Published & Generated Hadiths automatically sink to the bottom!
+  const { publishedIds, generatedIds } = useMemo(() => {
+    const pubJobs = new Set(
+      publishAttempts.filter((p) => p.status === "CONFIRMED").map((p) => p.job_id)
+    );
+    const genJobs = new Set(vaultExports.map((e) => e.job_id));
+    const toHid = (jid: string) => (jid === "hadith11_cinema" ? "rs-১১" : jid.replace(/^job_/, ""));
+    const pub = new Set<string>();
+    const gen = new Set<string>();
+    pubJobs.forEach((j) => pub.add(toHid(j)));
+    genJobs.forEach((j) => gen.add(toHid(j)));
+    vaultExports.forEach((e) => {
+      if (e.hadith_id) gen.add(e.hadith_id);
+    });
+    return { publishedIds: pub, generatedIds: gen };
+  }, [vaultExports, publishAttempts]);
 
   // Derive a clean, short Bangla title per Hadith (never alters verbatim DB text!)
   const getShortTitle = (h: (typeof hadiths)[number]): string => {
@@ -121,7 +140,12 @@ export function HadithVaultPage() {
     const q = query.trim().toLowerCase();
     return hadiths
       .filter((h) => {
-        if (statusFilter === "DUPLICATES") {
+        const isDone = publishedIds.has(h.id) || generatedIds.has(h.id);
+        if (statusFilter === "FRESH") {
+          if (isDone) return false;
+        } else if (statusFilter === "DONE") {
+          if (!isDone) return false;
+        } else if (statusFilter === "DUPLICATES") {
           if (!duplicateIds.has(h.id)) return false;
         } else if (statusFilter !== "ALL" && h.verification_status !== statusFilter) {
           return false;
@@ -135,8 +159,14 @@ export function HadithVaultPage() {
           h.grade_source.toLowerCase().includes(q)
         );
       })
-      .sort((a, b) => toSortKey(a.hadith_number, a.source_pdf_page) - toSortKey(b.hadith_number, b.source_pdf_page));
-  }, [hadiths, query, statusFilter, duplicateIds]);
+      .sort((a, b) => {
+        // Always push already-generated & already-published Hadiths cleanly to the BOTTOM!
+        const rank = (id: string) => (publishedIds.has(id) ? 2 : generatedIds.has(id) ? 1 : 0);
+        const dr = rank(a.id) - rank(b.id);
+        if (dr !== 0) return dr;
+        return toSortKey(a.hadith_number, a.source_pdf_page) - toSortKey(b.hadith_number, b.source_pdf_page);
+      });
+  }, [hadiths, query, statusFilter, duplicateIds, publishedIds, generatedIds]);
 
   const selected =
     hadiths.find((h) => h.id === selectedHadithId) ?? filtered[0] ?? hadiths[0];
@@ -250,7 +280,9 @@ export function HadithVaultPage() {
               onChange={(e) => setStatusFilter(e.target.value)}
               className="min-h-[36px] px-2 rounded-control text-xs bg-studio-bg border border-studio-border text-studio-text shrink-0"
             >
+              <option value="FRESH">Fresh Only ({hadiths.filter((h) => !publishedIds.has(h.id) && !generatedIds.has(h.id)).length})</option>
               <option value="ALL">All ({hadiths.length})</option>
+              <option value="DONE">Done / Published ({hadiths.filter((h) => publishedIds.has(h.id) || generatedIds.has(h.id)).length})</option>
               <option value="LOCKED">Locked</option>
               <option value="VERIFIED">Verified</option>
               <option value="RAW">Raw</option>
@@ -283,6 +315,8 @@ export function HadithVaultPage() {
                           {String(idx + 1).padStart(2, "0")}. হাদিস #{item.hadith_number} · p.{item.source_pdf_page}
                         </span>
                         <div className="flex items-center gap-1 shrink-0">
+                          {publishedIds.has(item.id) && <Pill tone="verified">PUBLISHED</Pill>}
+                          {!publishedIds.has(item.id) && generatedIds.has(item.id) && <Pill tone="accent">READY</Pill>}
                           {isDup && <Pill tone="danger">Dup?</Pill>}
                           <Pill tone={item.verification_status === "LOCKED" ? "verified" : "warning"}>
                             {item.verification_status === "LOCKED" && <Lock className="w-2.5 h-2.5" />}
