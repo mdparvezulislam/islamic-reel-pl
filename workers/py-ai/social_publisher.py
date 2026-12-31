@@ -1,11 +1,11 @@
-"""YouTube Data API v3 & Meta Graph v27.0 Publisher Bridge for islamic-reel-pl (`hms`).
+"""YouTube Data API v3 & Meta Graph v27.0 Direct Publisher Bridge for islamic-reel-pl (`hms`).
 
-Mirrors the battle-tested upload flow from `/Users/parvez/CODE/projukti_reels/agent/publisher.py`
-with Islamic Hadith Education defaults:
-  - YouTube categoryId = "27" (Education), 4 MiB resumable chunks, native `publishAt` scheduling
-  - Facebook Reels Graph API v27.0 upload + First-Comment posting (full Arabic + ref + `grade_source`)
-  - Read-only `/debug_token` health check (zero secret logging)
-  - Hard safety gate: defaults to `PUBLISH_MODE=draft` (never posts live unless explicitly set)
+Features:
+  - Facebook Reels Graph API v27.0 3-phase upload (start -> rupload binary -> finish + First Comment!)
+  - Automatic read-only Page discovery (`/me/accounts`) so Page Token & Page ID resolve cleanly
+  - YouTube Data API v3 resumable upload (`categoryId="27"` Education, optional `publishAt`)
+  - Hard safety gate: respects `mode="draft"` vs explicit `mode="live"`
+  - Zero raw secret logging (all tokens masked!)
 """
 
 from __future__ import annotations
@@ -42,6 +42,26 @@ def load_env_local(env_path: Path | None = None) -> dict[str, str]:
         os.environ.setdefault(k, v)
         loaded[k] = v
     return loaded
+
+
+def set_env_local_value(key: str, value: str, env_path: Path | None = None) -> None:
+    """Safely updates ONLY non-secret config keys in `.env.local` (e.g. META_PAGE_ID, PUBLISH_MODE)."""
+    allowed = {"META_PAGE_ID", "PUBLISH_MODE"}
+    if key not in allowed:
+        raise ValueError(f"Key '{key}' cannot be modified via UI")
+    target = env_path or Path(__file__).resolve().parents[2] / ".env.local"
+    lines = target.read_text(encoding="utf-8").splitlines() if target.exists() else []
+    found = False
+    new_lines = []
+    for line in lines:
+        if line.strip().startswith(f"{key}="):
+            new_lines.append(f"{key}={value.strip()}")
+            found = True
+        else:
+            new_lines.append(line)
+    if not found:
+        new_lines.append(f"{key}={value.strip()}")
+    target.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
 
 
 @dataclass(slots=True)
@@ -86,27 +106,31 @@ def check_publish_readiness(env_path: Path | None = None) -> PublishDiagnostics:
     )
 
 
-def post_facebook_first_comment(
-    video_id: str,
-    comment_text: str,
-    access_token: str,
-    graph_version: str = "v27.0",
-) -> dict[str, Any]:
-    """Post full Arabic Hadith + reference + `grade_source` as first comment."""
-    mode = os.environ.get("PUBLISH_MODE", "draft").strip().lower()
-    if mode != "live":
-        return {"status": "dry_run", "mode": mode, "video_id": video_id, "comment_len": len(comment_text)}
-    with httpx.Client(timeout=30.0) as client:
-        resp = client.post(
-            f"https://graph.facebook.com/{graph_version}/{video_id}/comments",
-            data={"message": comment_text[:4000], "access_token": access_token},
-        )
-        resp.raise_for_status()
-        return {"status": "posted", "comment_id": str(resp.json().get("id") or "")}
+def discover_facebook_pages(env_path: Path | None = None) -> list[dict[str, str]]:
+    """Read-only discovery of Facebook Pages authorized under META_PAGE_ACCESS_TOKEN."""
+    load_env_local(env_path)
+    token = os.environ.get("META_PAGE_ACCESS_TOKEN", "").strip()
+    version = os.environ.get("META_GRAPH_VERSION", "v27.0").strip()
+    if not token:
+        return []
+    try:
+        with httpx.Client(timeout=15.0) as client:
+            r = client.get(
+                f"https://graph.facebook.com/{version}/me/accounts",
+                params={"fields": "id,name", "access_token": token},
+            )
+            if r.status_code != 200:
+                return []
+            return [
+                {"id": str(p.get("id", "")), "name": str(p.get("name", ""))}
+                for p in r.json().get("data", [])
+                if p.get("id")
+            ]
+    except Exception:
+        return []
 
 
 def debug_facebook_token_health(env_path: Path | None = None) -> dict[str, Any]:
-    """Read-only Meta Graph `/debug_token` check (never returns raw tokens)."""
     load_env_local(env_path)
     token = os.environ.get("META_PAGE_ACCESS_TOKEN", "").strip()
     version = os.environ.get("META_GRAPH_VERSION", "v27.0").strip()
@@ -121,14 +145,141 @@ def debug_facebook_token_health(env_path: Path | None = None) -> dict[str, Any]:
             if resp.status_code != 200:
                 return {"status": "invalid", "http_status": resp.status_code}
             data = resp.json()
+            pages = discover_facebook_pages(env_path)
             return {
                 "status": "ok",
                 "page_or_user_id": str(data.get("id", "")),
                 "name": str(data.get("name", "")),
                 "token_hint": mask_secret(token),
+                "pages": pages,
             }
     except Exception as exc:
         return {"status": "error", "error_type": type(exc).__name__}
+
+
+def _resolve_fb_page_token(page_id: str, user_or_page_token: str, version: str) -> str:
+    try:
+        with httpx.Client(timeout=15.0) as client:
+            r = client.get(
+                f"https://graph.facebook.com/{version}/me/accounts",
+                params={"fields": "id,access_token", "access_token": user_or_page_token},
+            )
+            if r.status_code == 200:
+                for p in r.json().get("data", []):
+                    if str(p.get("id")) == str(page_id) and p.get("access_token"):
+                        return str(p["access_token"])
+    except Exception:
+        pass
+    return user_or_page_token
+
+
+def post_facebook_first_comment(
+    video_id: str,
+    comment_text: str,
+    access_token: str,
+    graph_version: str = "v27.0",
+    live: bool = False,
+) -> dict[str, Any]:
+    if not live:
+        return {"status": "dry_run", "video_id": video_id, "comment_len": len(comment_text)}
+    with httpx.Client(timeout=30.0) as client:
+        resp = client.post(
+            f"https://graph.facebook.com/{graph_version}/{video_id}/comments",
+            data={"message": comment_text[:4000], "access_token": access_token},
+        )
+        resp.raise_for_status()
+        return {"status": "posted", "comment_id": str(resp.json().get("id") or "")}
+
+
+def publish_facebook_reel(
+    mp4_path: Path,
+    description_bn: str,
+    first_comment_bn: str,
+    live: bool = False,
+) -> dict[str, Any]:
+    """Uploads a 9:16 Reel to Facebook Page Graph API v27.0 + posts verbatim Arabic first comment."""
+    load_env_local()
+    token = os.environ.get("META_PAGE_ACCESS_TOKEN", "").strip()
+    page_id = os.environ.get("META_PAGE_ID", "").strip()
+    version = os.environ.get("META_GRAPH_VERSION", "v27.0").strip()
+    if not token:
+        raise RuntimeError("META_PAGE_ACCESS_TOKEN missing in .env.local")
+    if not page_id:
+        raise RuntimeError("META_PAGE_ID missing — select your Facebook Page in Exports & Publish.")
+    if not mp4_path.exists():
+        raise FileNotFoundError(f"MP4 not found: {mp4_path}")
+    if not live:
+        return {
+            "status": "draft_ready",
+            "platform": "facebook",
+            "page_id": page_id,
+            "mp4_bytes": mp4_path.stat().st_size,
+        }
+
+    page_token = _resolve_fb_page_token(page_id, token, version)
+    video_bytes = mp4_path.read_bytes()
+    file_size = len(video_bytes)
+
+    with httpx.Client(timeout=180.0) as client:
+        # Phase 1: start upload session
+        r1 = client.post(
+            f"https://graph.facebook.com/{version}/{page_id}/video_reels",
+            data={"upload_phase": "start", "access_token": page_token},
+        )
+        r1.raise_for_status()
+        j1 = r1.json()
+        video_id = str(j1.get("video_id") or "")
+        upload_url = str(j1.get("upload_url") or f"https://rupload.facebook.com/video-upload/{version}/{video_id}")
+        if not video_id:
+            raise RuntimeError("Facebook did not return video_id")
+
+        # Phase 2: binary upload
+        r2 = client.post(
+            upload_url,
+            headers={
+                "Authorization": f"OAuth {page_token}",
+                "offset": "0",
+                "file_size": str(file_size),
+                "Content-Type": "application/octet-stream",
+            },
+            content=video_bytes,
+        )
+        r2.raise_for_status()
+
+        # Phase 3: finish & publish
+        r3 = client.post(
+            f"https://graph.facebook.com/{version}/{page_id}/video_reels",
+            data={
+                "upload_phase": "finish",
+                "video_id": video_id,
+                "video_state": "PUBLISHED",
+                "description": description_bn[:2200],
+                "access_token": page_token,
+            },
+        )
+        r3.raise_for_status()
+
+    comment_res = None
+    if first_comment_bn.strip():
+        try:
+            comment_res = post_facebook_first_comment(
+                video_id=video_id,
+                comment_text=first_comment_bn,
+                access_token=page_token,
+                graph_version=version,
+                live=True,
+            )
+        except Exception as exc:
+            comment_res = {"status": "comment_error", "error": type(exc).__name__}
+
+    return {
+        "status": "published",
+        "platform": "facebook",
+        "page_id": page_id,
+        "video_id": video_id,
+        "url": f"https://www.facebook.com/reel/{video_id}",
+        "first_comment": comment_res,
+    }
 
 
 def build_youtube_metadata(
@@ -151,9 +302,84 @@ def build_youtube_metadata(
             "title": clean_title,
             "description": description_bn[:4900],
             "tags": [t.lstrip("#") for t in hashtags][:15],
-            "categoryId": "27",  # Education
+            "categoryId": "27",
         },
         "status": status_obj,
+    }
+
+
+def publish_youtube_short(
+    mp4_path: Path,
+    title_bn: str,
+    description_bn: str,
+    hashtags: list[str] | None = None,
+    live: bool = False,
+) -> dict[str, Any]:
+    """Uploads a 9:16 Short to YouTube Data API v3 via resumable OAuth upload."""
+    load_env_local()
+    secrets_path = os.environ.get("YOUTUBE_CLIENT_SECRETS_PATH", "").strip()
+    refresh_token = os.environ.get("YOUTUBE_REFRESH_TOKEN", "").strip()
+    if not secrets_path or not Path(secrets_path).exists():
+        raise RuntimeError("YOUTUBE_CLIENT_SECRETS_PATH missing or file not found.")
+    if not refresh_token:
+        raise RuntimeError("YOUTUBE_REFRESH_TOKEN missing — complete 1-time YouTube OAuth first.")
+    if not mp4_path.exists():
+        raise FileNotFoundError(f"MP4 not found: {mp4_path}")
+    if not live:
+        return {
+            "status": "draft_ready",
+            "platform": "youtube",
+            "title": title_bn,
+            "mp4_bytes": mp4_path.stat().st_size,
+        }
+
+    client_cfg = json.loads(Path(secrets_path).read_text(encoding="utf-8"))
+    creds = client_cfg.get("installed") or client_cfg.get("web") or {}
+    client_id = creds.get("client_id", "")
+    client_secret = creds.get("client_secret", "")
+    token_uri = creds.get("token_uri", "https://oauth2.googleapis.com/token")
+
+    with httpx.Client(timeout=180.0) as client:
+        tok_resp = client.post(
+            token_uri,
+            data={
+                "client_id": client_id,
+                "client_secret": client_secret,
+                "refresh_token": refresh_token,
+                "grant_type": "refresh_token",
+            },
+        )
+        tok_resp.raise_for_status()
+        access_token = tok_resp.json()["access_token"]
+
+        meta = build_youtube_metadata(title_bn, description_bn, hashtags or ["Hadith", "IslamicShorts", "BanglaHadith"])
+        video_bytes = mp4_path.read_bytes()
+        init_resp = client.post(
+            "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
+            headers={
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json; charset=UTF-8",
+                "X-Upload-Content-Length": str(len(video_bytes)),
+                "X-Upload-Content-Type": "video/mp4",
+            },
+            json=meta,
+        )
+        init_resp.raise_for_status()
+        upload_loc = init_resp.headers["Location"]
+
+        up_resp = client.put(
+            upload_loc,
+            headers={"Content-Type": "video/mp4", "Content-Length": str(len(video_bytes))},
+            content=video_bytes,
+        )
+        up_resp.raise_for_status()
+        vid_id = str(up_resp.json().get("id") or "")
+
+    return {
+        "status": "published",
+        "platform": "youtube",
+        "video_id": vid_id,
+        "url": f"https://youtube.com/shorts/{vid_id}",
     }
 
 

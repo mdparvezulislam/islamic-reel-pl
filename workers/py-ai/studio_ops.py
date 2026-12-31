@@ -910,7 +910,7 @@ def cmd_indexer_start(pdf_file: str, start_page: int | None = None, max_pages: i
 
     py_bin = REPO_ROOT / "workers/py-ai/.venv/bin/python"
     script = REPO_ROOT / "workers/py-ai/book_indexer.py"
-    cmd = [str(py_bin), str(script), "run", "--file", safe, "--max-pages", str(max(1, min(100, max_pages))), "--delay", "1.2"]
+    cmd = [str(py_bin), str(script), "run", "--file", safe, "--max-pages", str(0 if max_pages <= 0 else min(1000, max_pages)), "--delay", "1.2"]
     if start_page is not None and start_page >= 1:
         cmd += ["--start", str(start_page)]
 
@@ -934,20 +934,134 @@ def cmd_indexer_start(pdf_file: str, start_page: int | None = None, max_pages: i
     }
 
 
+def cmd_publish_direct(
+    job_id: str,
+    platform: str,
+    mode: str,
+    title_bn: str = "",
+    description_bn: str = "",
+    first_comment_bn: str = "",
+) -> dict:
+    import social_publisher
+
+    load_env_local()
+    safe_job = pathlib.Path(job_id).name
+    exp_dir = DATA_DIR / "vault/exports" / safe_job
+    mp4 = exp_dir / "video_9x16.mp4"
+    bt = exp_dir / "beat_timings.json"
+    if not mp4.exists():
+        raise FileNotFoundError(f"Export MP4 not found: {safe_job}")
+    meta = json.loads(bt.read_text(encoding="utf-8")) if bt.exists() else {}
+    hadith_id = str(meta.get("hadith_id") or safe_job)
+    conn = connect_db()
+    hrow = conn.execute("SELECT * FROM hadiths WHERE id = ? LIMIT 1", (hadith_id,)).fetchone()
+    h = dict(hrow) if hrow else {}
+
+    title = title_bn.strip() or f"{h.get('book_name_bn', 'হাদিস শিক্ষা')} — হাদিস নং {h.get('hadith_number', '')} #Shorts"
+    desc = description_bn.strip() or (
+        f"{h.get('spoken_script_bn') or h.get('bangla_translation', '')}\n\n"
+        f"সূত্র: {h.get('book_name_bn', '')}, হাদিস {h.get('hadith_number', '')} · "
+        f"{h.get('grade', '')} ({h.get('grade_source', '')})\n"
+        "#Hadith #BanglaHadith #IslamicReels #Shorts"
+    )
+    comment = first_comment_bn.strip() or (
+        f"{h.get('arabic_text', '')}\n\n"
+        f"{h.get('bangla_translation', '')}\n\n"
+        f"সূত্র: {h.get('book_name_bn', '')}, হাদিস {h.get('hadith_number', '')} · "
+        f"{h.get('grade', '')} ({h.get('grade_source', '')})"
+    )
+
+    is_live = mode.strip().lower() == "live"
+    targets = ["facebook", "youtube"] if platform == "both" else [platform]
+    results = []
+    now = datetime.now(timezone.utc).isoformat()
+    overall_ok = True
+
+    for plat in targets:
+        idem_key = hashlib.sha256(f"{hadith_id}|cinema_v4|{plat}|9x16|{mode}".encode("utf-8")).hexdigest()
+        try:
+            if plat == "facebook":
+                r = social_publisher.publish_facebook_reel(mp4, desc, comment, live=is_live)
+            elif plat == "youtube":
+                r = social_publisher.publish_youtube_short(mp4, title, desc, live=is_live)
+            else:
+                r = {"status": "export_kit_ready", "platform": plat, "caption": desc, "first_comment": comment}
+            status_db = "CONFIRMED" if r.get("status") == "published" else "PENDING"
+            conn.execute(
+                """
+                INSERT INTO publish_attempts (idempotency_key, job_id, platform, status, attempt_count, last_error_redacted, created_at, updated_at)
+                VALUES (?, ?, ?, ?, 1, NULL, ?, ?)
+                ON CONFLICT(idempotency_key) DO UPDATE SET
+                  status=excluded.status, attempt_count=attempt_count+1, last_error_redacted=NULL, updated_at=excluded.updated_at
+                """,
+                (idem_key, safe_job, plat, status_db, now, now),
+            )
+            results.append({**r, "idempotency_key": idem_key})
+        except Exception as exc:
+            overall_ok = False
+            err_msg = str(exc)[:220]
+            conn.execute(
+                """
+                INSERT INTO publish_attempts (idempotency_key, job_id, platform, status, attempt_count, last_error_redacted, created_at, updated_at)
+                VALUES (?, ?, ?, 'FAILED', 1, ?, ?, ?)
+                ON CONFLICT(idempotency_key) DO UPDATE SET
+                  status='FAILED', attempt_count=attempt_count+1, last_error_redacted=excluded.last_error_redacted, updated_at=excluded.updated_at
+                """,
+                (idem_key, safe_job, plat, err_msg, now, now),
+            )
+            results.append({"status": "error", "platform": plat, "error": err_msg, "idempotency_key": idem_key})
+
+    conn.commit()
+    conn.close()
+    return {"ok": overall_ok, "mode": mode, "results": results}
+
+
+def cmd_connect_save(key: str, value: str) -> dict:
+    import social_publisher
+
+    social_publisher.set_env_local_value(key, value)
+    return {"ok": True, "key": key, "value": value}
+
+
 def cmd_delete_export(job_id: str) -> dict:
     safe_job = pathlib.Path(job_id).name
     if not safe_job or safe_job in (".", ".."):
         raise ValueError("Invalid job_id")
-    exp_dir = DATA_DIR / "vault/exports" / safe_job
-    apr_dir = DATA_DIR / "vault/approvals" / safe_job
+    freed = 0
     removed = False
-    if exp_dir.exists():
-        shutil.rmtree(exp_dir)
-        removed = True
-    if apr_dir.exists():
-        shutil.rmtree(apr_dir)
-        removed = True
-    return {"ok": True, "deleted": safe_job, "removed": removed}
+    for sub in ("exports", "approvals", "outbox"):
+        target = DATA_DIR / "vault" / sub / safe_job
+        if target.exists():
+            freed += dir_size_bytes(target)
+            shutil.rmtree(target, ignore_errors=True)
+            removed = True
+    # Remove SQLite rows referencing this job so UI logs & outbox stay spotless
+    try:
+        conn = connect_db()
+        conn.execute("DELETE FROM publish_attempts WHERE job_id = ?", (safe_job,))
+        conn.execute("DELETE FROM pipeline_jobs WHERE job_id = ?", (safe_job,))
+        conn.execute("DELETE FROM qa_reports WHERE job_id = ?", (safe_job,))
+        conn.commit()
+        conn.close()
+    except Exception:
+        pass
+    # Also clean stale cache WAV/logs
+    for f in CACHE_DIR.glob(f"*{safe_job}*"):
+        try:
+            freed += f.stat().st_size if f.is_file() else dir_size_bytes(f)
+            if f.is_dir():
+                shutil.rmtree(f, ignore_errors=True)
+            else:
+                f.unlink(missing_ok=True)
+        except Exception:
+            pass
+    return {
+        "ok": True,
+        "deleted": safe_job,
+        "removed": removed,
+        "freed_bytes": freed,
+        "message": f"Deleted {safe_job} & cleaned storage (freed {freed / (1024 * 1024):.1f} MB).",
+    }
 
 
 def cmd_generate_plist(hour: int, minute: int, count: int) -> dict:
@@ -1336,6 +1450,18 @@ def main() -> None:
     pd.add_argument("--job-id", required=True)
     pd.add_argument("--platform", default="both")
 
+    plv = sub.add_parser("publish-direct")
+    plv.add_argument("--job-id", required=True)
+    plv.add_argument("--platform", default="both")
+    plv.add_argument("--mode", default="draft")
+    plv.add_argument("--title", default="")
+    plv.add_argument("--description", default="")
+    plv.add_argument("--comment", default="")
+
+    csv = sub.add_parser("connect-save")
+    csv.add_argument("--key", required=True)
+    csv.add_argument("--value", required=True)
+
     de = sub.add_parser("delete-export")
     de.add_argument("--job-id", required=True)
 
@@ -1443,6 +1569,10 @@ def main() -> None:
         out = cmd_publish_check(args.verify_fb)
     elif args.cmd == "publish-draft":
         out = cmd_publish_draft(args.job_id, args.platform)
+    elif args.cmd == "publish-direct":
+        out = cmd_publish_direct(args.job_id, args.platform, args.mode, args.title, args.description, args.comment)
+    elif args.cmd == "connect-save":
+        out = cmd_connect_save(args.key, args.value)
     elif args.cmd == "delete-export":
         out = cmd_delete_export(args.job_id)
     elif args.cmd == "cleanup-exports":

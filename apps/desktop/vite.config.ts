@@ -334,10 +334,11 @@ function attachStudioMiddleware(
 
       if (req.method === "POST" && url.pathname === "/api/indexer/start") {
         const body = await readJsonBody(req);
+        const rawMax = Number(body.maxPages);
         const args = [
           "indexer-start",
           "--file", path.basename(String(body.file || "168_riyadus_saleheen_1-4.pdf")),
-          "--max-pages", String(Math.max(1, Math.min(100, Number(body.maxPages || 20)))),
+          "--max-pages", String(Number.isFinite(rawMax) && rawMax <= 0 ? 0 : Math.max(1, Math.min(1000, rawMax || 25))),
         ];
         if (body.startPage && Number(body.startPage) >= 1) {
           args.push("--start", String(Number(body.startPage)));

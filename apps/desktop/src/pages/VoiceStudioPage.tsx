@@ -28,6 +28,23 @@ export function VoiceStudioPage() {
   const [newSpoken, setNewSpoken] = useState("");
   const [newCategory, setNewCategory] = useState<LexiconEntry["category"]>("honorific");
   const [newPause, setNewPause] = useState(120);
+  const [lexQuery, setLexQuery] = useState("");
+  const [lexCatFilter, setLexCatFilter] = useState("ALL");
+  const [lexLimit, setLexLimit] = useState(60);
+
+  const filteredLexicon = lexicon
+    .map((entry, originalIndex) => ({ entry, originalIndex }))
+    .filter(({ entry }) => {
+      if (lexCatFilter !== "ALL" && entry.category !== lexCatFilter) return false;
+      const q = lexQuery.trim().toLowerCase();
+      if (!q) return true;
+      return (
+        entry.source.toLowerCase().includes(q) ||
+        entry.spoken_bn.toLowerCase().includes(q) ||
+        entry.category.toLowerCase().includes(q)
+      );
+    });
+  const visibleLexicon = filteredLexicon.slice(0, lexLimit);
 
   useEffect(() => {
     if (!selectedJobId && audioExports[0]) setSelectedJobId(audioExports[0].job_id);
@@ -223,8 +240,45 @@ export function VoiceStudioPage() {
       <StudioCard className="space-y-4">
         <SectionTitle
           title={`Pronunciation Lexicon (${lexicon.length} rules)`}
-          subtitle="Applied to TTS input only — DB-locked Arabic/Bangla captions stay verbatim. Edit cells and blur to save."
+          subtitle="Applied longest-match-first before TTS so honorifics, Sahaba, Prophets, books & Islamic terms pronounce naturally. DB-locked captions stay verbatim."
         />
+
+        {/* Fast Search & Category Filter for 400+ Rules */}
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            aria-label="Search pronunciation lexicon"
+            placeholder={`Search ${lexicon.length} rules (e.g. বুখারী, সা., ইব্রাহিম)…`}
+            value={lexQuery}
+            onChange={(e) => {
+              setLexQuery(e.target.value);
+              setLexLimit(60);
+            }}
+            className="flex-1 min-w-[200px] min-h-[36px] px-3 rounded-control text-xs bg-studio-bg border border-studio-border text-studio-text"
+          />
+          <select
+            aria-label="Filter lexicon category"
+            value={lexCatFilter}
+            onChange={(e) => {
+              setLexCatFilter(e.target.value);
+              setLexLimit(60);
+            }}
+            className="min-h-[36px] px-2.5 rounded-control text-xs bg-studio-bg border border-studio-border text-studio-text"
+          >
+            <option value="ALL">All Categories ({lexicon.length})</option>
+            <option value="honorific">honorific</option>
+            <option value="book_name">book_name</option>
+            <option value="grade">grade</option>
+            <option value="dhikr">dhikr</option>
+            <option value="prophet">prophet</option>
+            <option value="sahaba">sahaba</option>
+            <option value="islamic_term">islamic_term</option>
+            <option value="custom">custom</option>
+          </select>
+          <span className="text-[11px] font-mono text-studio-subtle tabular-nums">
+            Showing {visibleLexicon.length}/{filteredLexicon.length}
+          </span>
+        </div>
 
         <form onSubmit={(e) => void handleAddRule(e)} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
           <input
@@ -254,6 +308,9 @@ export function VoiceStudioPage() {
               <option value="book_name">book_name</option>
               <option value="grade">grade</option>
               <option value="dhikr">dhikr</option>
+              <option value="prophet">prophet</option>
+              <option value="sahaba">sahaba</option>
+              <option value="islamic_term">islamic_term</option>
               <option value="custom">custom</option>
             </select>
             <input
@@ -287,14 +344,14 @@ export function VoiceStudioPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-studio-border">
-              {lexicon.map((entry, idx) => (
-                <tr key={`${entry.source}-${idx}`}>
+              {visibleLexicon.map(({ entry, originalIndex }) => (
+                <tr key={`${entry.source}-${originalIndex}`}>
                   <td className="py-1.5 pr-3 font-mono text-studio-text">
                     <input
                       type="text"
-                      aria-label={`Source term row ${idx + 1}`}
+                      aria-label={`Source term row ${originalIndex + 1}`}
                       value={entry.source}
-                      onChange={(e) => updateLexiconEntryLocal(idx, { ...entry, source: e.target.value })}
+                      onChange={(e) => updateLexiconEntryLocal(originalIndex, { ...entry, source: e.target.value })}
                       onBlur={() => void commitLexiconEntry(entry)}
                       className="w-full bg-transparent border border-transparent hover:border-studio-border focus:border-studio-accent rounded px-1.5 py-1"
                     />
@@ -302,9 +359,9 @@ export function VoiceStudioPage() {
                   <td className="py-1.5 px-3 font-bangla text-studio-text">
                     <input
                       type="text"
-                      aria-label={`Spoken Bangla row ${idx + 1}`}
+                      aria-label={`Spoken Bangla row ${originalIndex + 1}`}
                       value={entry.spoken_bn}
-                      onChange={(e) => updateLexiconEntryLocal(idx, { ...entry, spoken_bn: e.target.value })}
+                      onChange={(e) => updateLexiconEntryLocal(originalIndex, { ...entry, spoken_bn: e.target.value })}
                       onBlur={() => void commitLexiconEntry(entry)}
                       className="w-full bg-transparent border border-transparent hover:border-studio-border focus:border-studio-accent rounded px-1.5 py-1"
                     />
@@ -319,7 +376,7 @@ export function VoiceStudioPage() {
                     <button
                       type="button"
                       aria-label={`Delete lexicon rule ${entry.source}`}
-                      onClick={() => void deleteLexiconEntry(idx)}
+                      onClick={() => void deleteLexiconEntry(originalIndex)}
                       className="inline-flex items-center justify-center p-1.5 rounded-control text-studio-muted hover:text-studio-danger hover:bg-studio-danger-soft"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -330,6 +387,18 @@ export function VoiceStudioPage() {
             </tbody>
           </table>
         </div>
+
+        {filteredLexicon.length > visibleLexicon.length && (
+          <div className="flex justify-center pt-1">
+            <button
+              type="button"
+              onClick={() => setLexLimit((l) => l + 80)}
+              className="min-h-[36px] px-4 rounded-control text-xs font-medium border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated text-studio-text"
+            >
+              Show more ({filteredLexicon.length - visibleLexicon.length} remaining)
+            </button>
+          </div>
+        )}
       </StudioCard>
     </div>
   );

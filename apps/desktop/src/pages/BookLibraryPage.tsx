@@ -269,6 +269,7 @@ export function BookLibraryPage() {
                           <option value={25}>25p batch</option>
                           <option value={50}>50p batch</option>
                           <option value={100}>100p batch</option>
+                          <option value={0}>All remaining</option>
                         </select>
                         {isRunning ? (
                           <button

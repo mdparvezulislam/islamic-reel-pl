@@ -1,7 +1,2252 @@
 {
-  "version": "1.0.0",
-  "description": "Default Arabic-Bangla phonetic pronunciation map applied prior to TTS narration for authentic Bangladeshi Alim cadence.",
+  "version": "2.0.0",
+  "description": "Researched Arabic-Bangla Islamic pronunciation lexicon for Bangladeshi Alim TTS. Includes honorifics (Unicode/OCR/English variants), Sihah Sittah & scholars, Hadith grades, dhikr/duas, 25 Quranic Prophets & angels, Sahaba narrators, and Aqeedah/Fiqh/Prayer/Ramadan/Hajj terms.",
+  "count": 404,
   "entries": [
+    {
+      "source": "লা হাওলা ওয়ালা কুওয়াতা ইল্লা বিল্লাহ",
+      "spoken_bn": "লা হাও-লা ওয়া-লা কু-ওয়া-তা ইল্লা বিল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "ইন্নালিল্লাহি ওয়া ইন্না ইলাইহি রাজিউন",
+      "spoken_bn": "ইন্না-লিল্লা-হি ওয়া ইন্না ইলাইহি রা-জি-ঊন",
+      "category": "dhikr",
+      "pause_after_ms": 240
+    },
+    {
+      "source": "আসসালামু আলাইকুম ওয়ারাহমাতুল্লাহ",
+      "spoken_bn": "আস-সা-লা-মু আলাইকুম ওয়া রাহমাতুল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "আউযুবিল্লাহি মিনাশ শাইতানির রাজীম",
+      "spoken_bn": "আঊ-যু বিল্লা-হি মিনাশ শাইতা-নির রাজীম",
+      "category": "dhikr",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "হাসবুনাল্লাহু ওয়া নিমাল ওয়াকীল",
+      "spoken_bn": "হাস-বু-নাল্লা-হু ওয়া নি'মাল ওয়া-কীল",
+      "category": "dhikr",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "আলহামদুলিল্লাহি রাব্বিল আলামীন",
+      "spoken_bn": "আলহামদু-লিল্লা-হি রাব্বিল আ-লা-মীন",
+      "category": "dhikr",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "সুবহানাল্লাহি ওয়া বিহামদিহী",
+      "spoken_bn": "সুবহা-নাল্লাহি ওয়া বিহাম-দিহী",
+      "category": "dhikr",
+      "pause_after_ms": 210
+    },
+    {
+      "source": "বিসমিল্লাহির রাহমানির রাহীম",
+      "spoken_bn": "বিস-মিল্লা-হির রাহমা-নির রাহীম",
+      "category": "dhikr",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "সা'দ ইবনে আবি ওয়াক্কাস",
+      "spoken_bn": "সা'দ ইব-নে আবি ওয়াক-কাস",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "আবু উবাইদা ইবনুল জাররাহ",
+      "spoken_bn": "আবু উ-বাই-দা ইব-নুল জার-রাহ",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "সুবহানাহু ওয়া তায়ালা",
+      "spoken_bn": "সুবহানাহু ওয়া তাআলা",
+      "category": "honorific",
+      "pause_after_ms": 190
+    },
+    {
+      "source": "সুবহানাহু ওয়া তা'আলা",
+      "spoken_bn": "সুবহানাহু ওয়া তাআলা",
+      "category": "honorific",
+      "pause_after_ms": 190
+    },
+    {
+      "source": "আবদুল্লাহ ইবনে আব্বাস",
+      "spoken_bn": "আবদুল্লাহ ইব-নে আব-বাস",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "আব্দুর রহমান ইবনে আউফ",
+      "spoken_bn": "আবদুর রহমান ইব-নে আ-উফ",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "হুজাইফা ইবনুল ইয়ামান",
+      "spoken_bn": "হু-যাই-ফা ইব-নুল ই-য়া-মান",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "ওয়া আলাইকুমুস সালাম",
+      "spoken_bn": "ওয়া আলাই-কুমুস সা-লাম",
+      "category": "dhikr",
+      "pause_after_ms": 200
+    },
+    {
+      "source": "আবদুল্লাহ ইবনে মাসউদ",
+      "spoken_bn": "আবদুল্লাহ ইব-নে মাস-ঊদ",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "জাবের ইবনে আবদুল্লাহ",
+      "spoken_bn": "জা-বের ইব-নে আবদুল্লাহ",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "জারীর ইবনে আবদুল্লাহ",
+      "spoken_bn": "জা-রীর ইব-নে আবদুল্লাহ",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "রাদিয়াল্লাহু আনহুমা",
+      "spoken_bn": "রাদিয়াল্লাহু আনহুমা",
+      "category": "honorific",
+      "pause_after_ms": 190
+    },
+    {
+      "source": "রাযিয়াল্লাহু আনহুমা",
+      "spoken_bn": "রাদিয়াল্লাহু আনহুমা",
+      "category": "honorific",
+      "pause_after_ms": 190
+    },
+    {
+      "source": "রহমাতুল্লাহি আলাইহি",
+      "spoken_bn": "রহমাতুল্লাহি আলাইহি",
+      "category": "honorific",
+      "pause_after_ms": 170
+    },
+    {
+      "source": "সুবহানাহু ওয়া তাআলা",
+      "spoken_bn": "সুবহানাহু ওয়া তাআলা",
+      "category": "honorific",
+      "pause_after_ms": 190
+    },
+    {
+      "source": "ইবনে হাজার আসকালানী",
+      "spoken_bn": "ইবনে হা-জার আস-কা-লা-নী",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "সুবহানাল্লাহিল আযীম",
+      "spoken_bn": "সুবহা-নাল্লা-হিল আযীম",
+      "category": "dhikr",
+      "pause_after_ms": 210
+    },
+    {
+      "source": "জাযাকাল্লাহু খাইরান",
+      "spoken_bn": "জা-যা-কাল্লা-হু খাই-রান",
+      "category": "dhikr",
+      "pause_after_ms": 190
+    },
+    {
+      "source": "লা ইলাহা ইল্লাল্লাহ",
+      "spoken_bn": "লা ইলা-হা ইল্লাল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "যুবাইর ইবনুল আওয়াম",
+      "spoken_bn": "যু-বাইর ইব-নুল আ-ওয়াম",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "রাদিয়াল্লাহু আনহুম",
+      "spoken_bn": "রাদিয়াল্লাহু আনহুম",
+      "category": "honorific",
+      "pause_after_ms": 190
+    },
+    {
+      "source": "রাযিয়াল্লাহু আনহুম",
+      "spoken_bn": "রাদিয়াল্লাহু আনহুম",
+      "category": "honorific",
+      "pause_after_ms": 190
+    },
+    {
+      "source": "রহমতুল্লাহি আলাইহি",
+      "spoken_bn": "রহমাতুল্লাহি আলাইহি",
+      "category": "honorific",
+      "pause_after_ms": 170
+    },
+    {
+      "source": "মুআত্তা ইমাম মালিক",
+      "spoken_bn": "মু-য়াত্তা ইমাম মা-লিক",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "ইহইয়াউ উলূমিদ্দীন",
+      "spoken_bn": "ইহ-ইয়া-উ উলূ-মিদ-দীন",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "মুত্তাফাকুন আলাইহি",
+      "spoken_bn": "মুত্তাফাকুন আলাইহ",
+      "category": "grade",
+      "pause_after_ms": 200
+    },
+    {
+      "source": "আলী ইবনে আবি তালিব",
+      "spoken_bn": "আলী ইব-নে আবি তা-লিব",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "আবদুল্লাহ ইবনে উমর",
+      "spoken_bn": "আবদুল্লাহ ইব-নে উ-মর",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "আবদুল্লাহ ইবনে আমর",
+      "spoken_bn": "আবদুল্লাহ ইব-নে আ-মর",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "আসমা বিনতে আবু বকর",
+      "spoken_bn": "আস-মা বিন-তে আবু বকর",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "খালিদ ইবনে ওয়ালিদ",
+      "spoken_bn": "খা-লিদ ইব-নে ওয়া-লিদ",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "(আলাইহিমুস সালাম)",
+      "spoken_bn": "আলাইহিমুস সালাম",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "রাদিয়াল্লাহু আনহা",
+      "spoken_bn": "রাদিয়াল্লাহু আনহা",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "রাদিয়াল্লাহু আনহু",
+      "spoken_bn": "রাদিয়াল্লাহু আনহু",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "রাযিয়াল্লাহু আনহা",
+      "spoken_bn": "রাদিয়াল্লাহু আনহা",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "রাযিয়াল্লাহু আনহু",
+      "spoken_bn": "রাদিয়াল্লাহু আনহু",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "আয্যা ওয়া জাল্লা",
+      "spoken_bn": "আজ্জা ওয়া জাল্লা",
+      "category": "honorific",
+      "pause_after_ms": 170
+    },
+    {
+      "source": "সুনানে ইবনে মাজাহ",
+      "spoken_bn": "সু-না-নে ইবনে মা-জাহ",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "সহীহ ইবনে হিব্বান",
+      "spoken_bn": "সহীহ ইবনে হিব্বান",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "সহীহ ইবনে খুযাইমা",
+      "spoken_bn": "সহীহ ইবনে খু-যাই-মা",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "শামায়েলে তিরমিযী",
+      "spoken_bn": "শা-মা-য়ে-লে তির-মি-যী",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "তাফসীর ইবনে কাসীর",
+      "spoken_bn": "তাফ-সীর ইবনে কা-সীর",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "মুত্তাফাকুন আলাইহ",
+      "spoken_bn": "মুত্তাফাকুন আলাইহ",
+      "category": "grade",
+      "pause_after_ms": 200
+    },
+    {
+      "source": "উমর ইবনুল খাত্তাব",
+      "spoken_bn": "উ-মর ইব-নুল খাত-তাব",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "যায়েদ ইবনে সাবিত",
+      "spoken_bn": "যা-য়েদ ইব-নে সা-বিত",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "ইমরান ইবনে হুসাইন",
+      "spoken_bn": "ইম-রান ইব-নে হু-সাইন",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "খুলাফায়ে রাশেদীন",
+      "spoken_bn": "খু-লা-ফা-য়ে রা-শে-দীন",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "জান্নাতুল ফিরদাউস",
+      "spoken_bn": "জান্না-তুল ফির-দা-উস",
+      "category": "islamic_term",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "সাদাকায়ে জারিয়া",
+      "spoken_bn": "সা-দা-কা-য়ে জা-রি-য়া",
+      "category": "islamic_term",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "আযযা ওয়া জাল্লা",
+      "spoken_bn": "আজ্জা ওয়া জাল্লা",
+      "category": "honorific",
+      "pause_after_ms": 170
+    },
+    {
+      "source": "রিয়াদুস সালেহীন",
+      "spoken_bn": "রি-য়া-দুস সা-লে-হীন",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "মিশকাতুল মাসাবীহ",
+      "spoken_bn": "মিশ-কা-তুল মা-সা-বীহ",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "আল-আদাবুল মুফরাদ",
+      "spoken_bn": "আল আদা-বুল মুফ-রাদ",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "আসসালামু আলাইকুম",
+      "spoken_bn": "আস-সা-লা-মু আলাইকুম",
+      "category": "dhikr",
+      "pause_after_ms": 200
+    },
+    {
+      "source": "বারাকাল্লাহু ফীক",
+      "spoken_bn": "বা-রা-কাল্লা-হু ফীক",
+      "category": "dhikr",
+      "pause_after_ms": 190
+    },
+    {
+      "source": "উসমান ইবনে আফফান",
+      "spoken_bn": "উস-মান ইব-নে আফ-ফান",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "বিলাল ইবনে রাবাহ",
+      "spoken_bn": "বি-লাল ইব-নে রা-বাহ",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "শাদ্দাদ ইবনে আউস",
+      "spoken_bn": "শাদ-দাদ ইব-নে আ-উস",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "(আলাইহাস সালাম)",
+      "spoken_bn": "আলাইহাস সালাম",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "(হাফিযাহুল্লাহ)",
+      "spoken_bn": "হাফিযাহুল্লাহ",
+      "category": "honorific",
+      "pause_after_ms": 150
+    },
+    {
+      "source": "জাল্লা জালালুহু",
+      "spoken_bn": "জাল্লা জালালুহু",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "আল্লাহ তা'য়ালা",
+      "spoken_bn": "আল্লাহ তাআলা",
+      "category": "honorific",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "সুনানে আবু দাউদ",
+      "spoken_bn": "সু-না-নে আবু দা-উদ",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "রিয়াদুস সালেহীন",
+      "spoken_bn": "রি-য়া-দুস সা-লে-হীন",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "মুয়াত্তা মালিক",
+      "spoken_bn": "মু-য়াত্তা মা-লিক",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "মুসতাদরাক হাকিম",
+      "spoken_bn": "মুস-তাদ-রাক হা-কিম",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "কুতুবুস সিত্তাহ",
+      "spoken_bn": "কু-তু-বুস সিত-তাহ",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "তাফসীরে কুরতুবী",
+      "spoken_bn": "তাফ-সী-রে কুর-তু-বী",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "ইমাম আবু হানিফা",
+      "spoken_bn": "ইমাম আবু হা-নি-ফা",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "ইবনুল কাইয়্যিম",
+      "spoken_bn": "ইব-নুল কাই-য়্যিম",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "হাসান লিগাইরিহী",
+      "spoken_bn": "হাসান লি-গাই-রি-হী",
+      "category": "grade",
+      "pause_after_ms": 150
+    },
+    {
+      "source": "আস্তাগফিরুল্লাহ",
+      "spoken_bn": "আস-তাগ-ফিরুল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 200
+    },
+    {
+      "source": "আবু বকর সিদ্দিক",
+      "spoken_bn": "আবু বকর সিদ-দীক",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "আনাস ইবনে মালিক",
+      "spoken_bn": "আ-নাস ইব-নে মা-লিক",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "মুআজ ইবনে জাবাল",
+      "spoken_bn": "মু-আয ইব-নে জা-বাল",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "খাদীজাতুল কুবরা",
+      "spoken_bn": "খা-দী-জা-তুল কুব-রা",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "ফাতিমাতুয যাহরা",
+      "spoken_bn": "ফা-তি-মা-তুয যাহ-রা",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "কা'ব ইবনে মালিক",
+      "spoken_bn": "কা'ব ইব-নে মা-লিক",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "আশারা মুবাশশারা",
+      "spoken_bn": "আ-শা-রা মু-বাশ-শা-রা",
+      "category": "sahaba",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "উম্মুল মুমিনীন",
+      "spoken_bn": "উম্মুল মু-মিনীন",
+      "category": "honorific",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "আমীরুল মুমিনীন",
+      "spoken_bn": "আমীরুল মু-মিনীন",
+      "category": "honorific",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "আল্লাহ তায়ালা",
+      "spoken_bn": "আল্লাহ তাআলা",
+      "category": "honorific",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "জামিআত তিরমিযী",
+      "spoken_bn": "জা-মিআত তির-মি-যী",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "সুনানে বাইহাকী",
+      "spoken_bn": "সু-না-নে বাই-হা-কী",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "তাফসীরে তাবারী",
+      "spoken_bn": "তাফ-সী-রে তা-বা-রী",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "শাইখ আল-আলবানী",
+      "spoken_bn": "শাইখ আল-আল-বা-নী",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "সহীহ লিগাইরিহী",
+      "spoken_bn": "সহীহ লি-গাই-রি-হী",
+      "category": "grade",
+      "pause_after_ms": 150
+    },
+    {
+      "source": "আলহামদুলিল্লাহ",
+      "spoken_bn": "আলহামদু-লিল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 200
+    },
+    {
+      "source": "মুনকার ও নাকীর",
+      "spoken_bn": "মুন-কার ও না-কীর",
+      "category": "prophet",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "আবু সাঈদ খুদরী",
+      "spoken_bn": "আবু সা-ঈদ খুদ-রী",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "আবু মূসা আশআরী",
+      "spoken_bn": "আবু মূ-সা আশ-আ-রী",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "আবু যার গিফারী",
+      "spoken_bn": "আবু যার গি-ফা-রী",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "আয়েশা সিদ্দিকা",
+      "spoken_bn": "আ-য়ে-শা সিদ-দী-কা",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "বারা ইবনে আজিব",
+      "spoken_bn": "বা-রা ইব-নে আ-যিব",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "সুনানে দারিমী",
+      "spoken_bn": "সু-না-নে দা-রি-মী",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "বুলূগুল মারাম",
+      "spoken_bn": "বু-লূ-গুল মা-রাম",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "মুসনাদে আহমাদ",
+      "spoken_bn": "মুস-না-দে আহ-মাদ",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "সিহাহ সিত্তাহ",
+      "spoken_bn": "সি-হাহ সিত-তাহ",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "হিসনুল মুসলিম",
+      "spoken_bn": "হিস-নুল মুস-লিম",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "ইবনে তাইমিয়া",
+      "spoken_bn": "ইবনে তাই-মি-য়া",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "ইমাম গাজ্জালী",
+      "spoken_bn": "ইমাম গায-যা-লী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "আল্লাহু আকবার",
+      "spoken_bn": "আল্লাহু আকবার",
+      "category": "dhikr",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "তাবারাকাল্লাহ",
+      "spoken_bn": "তা-বা-রা-কাল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "ফী আমানিল্লাহ",
+      "spoken_bn": "ফী আমা-নিল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 170
+    },
+    {
+      "source": "হযরত মুহাম্মদ",
+      "spoken_bn": "হযরত মু-হাম-মাদ",
+      "category": "prophet",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "উবাই ইবনে কাব",
+      "spoken_bn": "উ-বাই ইব-নে কা'ব",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "আয়াতুল কুরসী",
+      "spoken_bn": "আ-য়া-তুল কুর-সী",
+      "category": "islamic_term",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "মসজিদুল হারাম",
+      "spoken_bn": "মস-জি-দুল হা-রাম",
+      "category": "islamic_term",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "(রা. আনহুমা)",
+      "spoken_bn": "রাদিয়াল্লাহু আনহুমা",
+      "category": "honorific",
+      "pause_after_ms": 190
+    },
+    {
+      "source": "রহিমাহুল্লাহ",
+      "spoken_bn": "রহিমাহুল্লাহ",
+      "category": "honorific",
+      "pause_after_ms": 160
+    },
+    {
+      "source": "জামে তিরমিযী",
+      "spoken_bn": "জা-মে তির-মি-যী",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "সুনানে নাসাঈ",
+      "spoken_bn": "সু-না-নে না-সা-ঈ",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "সুনানে কুবরা",
+      "spoken_bn": "সু-না-নে কুব-রা",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "মুসনাদে আহমদ",
+      "spoken_bn": "মুস-না-দে আহ-মাদ",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "ইমাম সুয়ূতী",
+      "spoken_bn": "ইমাম সু-য়ূ-তী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "ইবনে বাত্তাল",
+      "spoken_bn": "ইবনে বাত-তাল",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "ইমাম কুরতুবী",
+      "spoken_bn": "ইমাম কুর-তু-বী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "সুবহানাল্লাহ",
+      "spoken_bn": "সুবহা-নাল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 200
+    },
+    {
+      "source": "নাউযুবিল্লাহ",
+      "spoken_bn": "না-ঊ-যুবিল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "ইন্নালিল্লাহ",
+      "spoken_bn": "ইন্না-লিল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 170
+    },
+    {
+      "source": "মালাকুল মাউত",
+      "spoken_bn": "মা-লা-কুল মা-উত",
+      "category": "prophet",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "আবু হুরায়রা",
+      "spoken_bn": "আবু হু-রাই-রা",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "উম্মে সালামা",
+      "spoken_bn": "উম্মে সা-লা-মা",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "উম্মে হাবীবা",
+      "spoken_bn": "উম্মে হা-বী-বা",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "সালমান ফারসী",
+      "spoken_bn": "সাল-মান ফার-সী",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "হাউযে কাউসার",
+      "spoken_bn": "হাউ-যে কাউ-সার",
+      "category": "islamic_term",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "লাইলাতুল কদর",
+      "spoken_bn": "লাই-লা-তুল কদ-র",
+      "category": "islamic_term",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "সূরা ইয়াসীন",
+      "spoken_bn": "সূ-রা ই-য়া-সীন",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "মসজিদুল আকসা",
+      "spoken_bn": "মস-জি-দুল আক-সা",
+      "category": "islamic_term",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "রবিউল আউয়াল",
+      "spoken_bn": "র-বি-উল আ-উ-য়াল",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "জুমাদাল উখরা",
+      "spoken_bn": "জু-মা-দাল উখ-রা",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "মাসনূন দোয়া",
+      "spoken_bn": "মাস-নূন দো-য়া",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "(রা. আনহুম)",
+      "spoken_bn": "রাদিয়াল্লাহু আনহুম",
+      "category": "honorific",
+      "pause_after_ms": 190
+    },
+    {
+      "source": "রাসূলুল্লাহ",
+      "spoken_bn": "রাসূ-লুল্লাহ",
+      "category": "honorific",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "রাসুলুল্লাহ",
+      "spoken_bn": "রাসূ-লুল্লাহ",
+      "category": "honorific",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "সহীহ বুখারী",
+      "spoken_bn": "সহীহ বু-খা-রী",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "সহীহ মুসলিম",
+      "spoken_bn": "সহীহ মুস-লিম",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "বুখারী শরীফ",
+      "spoken_bn": "বু-খা-রী শরীফ",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "মুসলিম শরীফ",
+      "spoken_bn": "মুস-লিম শরীফ",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "মিশকাত শরীফ",
+      "spoken_bn": "মিশ-কাত শরীফ",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "শুআবুল ঈমান",
+      "spoken_bn": "শুআ-বুল ঈমান",
+      "category": "book_name",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "ফাতহুল বারী",
+      "spoken_bn": "ফাত-হুল বা-রী",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "ইমাম যাহাবী",
+      "spoken_bn": "ইমাম যা-হা-বী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "ইমাম তাবারী",
+      "spoken_bn": "ইমাম তা-বা-রী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "যঈফ জিদ্দান",
+      "spoken_bn": "যঈফ জিদ-দান",
+      "category": "grade",
+      "pause_after_ms": 150
+    },
+    {
+      "source": "মুতাওয়াতির",
+      "spoken_bn": "মু-তা-ওয়া-তির",
+      "category": "grade",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "আল্লাহুম্মা",
+      "spoken_bn": "আল্লা-হুম্মা",
+      "category": "dhikr",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "আবু হুরায়রা",
+      "spoken_bn": "আবু হু-রাই-রা",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "হযরত আয়েশা",
+      "spoken_bn": "হযরত আ-য়ে-শা",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "তাওয়াক্কুল",
+      "spoken_bn": "তা-ওয়াক-কুল",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "কুরআন মাজীদ",
+      "spoken_bn": "কুর-আন মা-জীদ",
+      "category": "islamic_term",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "সিলাতে রহিম",
+      "spoken_bn": "সি-লা-তে র-হিম",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "সূরা ফাতিহা",
+      "spoken_bn": "সূ-রা ফা-তি-হা",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "মসজিদে নববী",
+      "spoken_bn": "মস-জি-দে না-বা-বী",
+      "category": "islamic_term",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "জুমাদাল উলা",
+      "spoken_bn": "জু-মা-দাল উ-লা",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "(রা. আনহা)",
+      "spoken_bn": "রাদিয়াল্লাহু আনহা",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "আবু ইয়ালা",
+      "spoken_bn": "আবু ইয়া-লা",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "যাদুল মাআদ",
+      "spoken_bn": "যা-দুল মা-আদ",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "ইবনে মাজাহ",
+      "spoken_bn": "ইবনে মা-জাহ",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "ইমাম মালিক",
+      "spoken_bn": "ইমাম মা-লিক",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "ইমাম শাফিঈ",
+      "spoken_bn": "ইমাম শা-ফি-ঈ",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "ইমাম আহমাদ",
+      "spoken_bn": "ইমাম আহ-মাদ",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "ইবনে কাসীর",
+      "spoken_bn": "ইবনে কা-সীর",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "হাসান সহীহ",
+      "spoken_bn": "হাসান সহীহ",
+      "category": "grade",
+      "pause_after_ms": 150
+    },
+    {
+      "source": "হাসান সনদে",
+      "spoken_bn": "হাসান সনদে",
+      "category": "grade",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "ইনশাআল্লাহ",
+      "spoken_bn": "ইন-শা-আল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 160
+    },
+    {
+      "source": "মাশাআল্লাহ",
+      "spoken_bn": "মা-শা-আল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 160
+    },
+    {
+      "source": "বিসমিল্লাহ",
+      "spoken_bn": "বিস-মিল্লাহ",
+      "category": "dhikr",
+      "pause_after_ms": 150
+    },
+    {
+      "source": "দুরুদ শরীফ",
+      "spoken_bn": "দু-রূদ শরীফ",
+      "category": "dhikr",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "তায়াম্মুম",
+      "spoken_bn": "তা-য়াম-মুম",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "সূরা ইখলাস",
+      "spoken_bn": "সূ-রা ইখ-লাস",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "সূরা ফালাক",
+      "spoken_bn": "সূ-রা ফা-লাক",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "রবিউস সানি",
+      "spoken_bn": "র-বি-উস সা-নি",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "নবী কারীম",
+      "spoken_bn": "নবী কারীম",
+      "category": "honorific",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "দারাকুতনী",
+      "spoken_bn": "দা-রা-কুত-নী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "ইমাম নববী",
+      "spoken_bn": "ইমাম না-বা-বী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "সহীহ সনদে",
+      "spoken_bn": "সহীহ সনদে",
+      "category": "grade",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "মুহাদ্দিস",
+      "spoken_bn": "মু-হাদ-দিস",
+      "category": "grade",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "মুদাল্লাস",
+      "spoken_bn": "মু-দাল-লাস",
+      "category": "grade",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "ইস্তিগফার",
+      "spoken_bn": "ইস-তিগ-ফার",
+      "category": "dhikr",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "মুহাম্মাদ",
+      "spoken_bn": "মু-হাম-মাদ",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "আল-ইয়াসা",
+      "spoken_bn": "আল-ই-য়া-সা",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "যাকারিয়া",
+      "spoken_bn": "যা-কা-রি-ইয়া",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইয়াহিয়া",
+      "spoken_bn": "ই-য়াহ-ইয়া",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "আবু দারদা",
+      "spoken_bn": "আবু দার-দা",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "জাহান্নাম",
+      "spoken_bn": "জা-হান-নাম",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "তাহাজ্জুদ",
+      "spoken_bn": "তা-হাজ-জুদ",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "মুযদালিফা",
+      "spoken_bn": "মুয-দা-লি-ফা",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "মুস্তাহাব",
+      "spoken_bn": "মুস-তা-হাব",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "তিলাওয়াত",
+      "spoken_bn": "তি-লা-ওয়াত",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "সূরা মুলক",
+      "spoken_bn": "সূ-রা মুল-ক",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "সূরা কাহফ",
+      "spoken_bn": "সূ-রা কাহ-ফ",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "নবী করীম",
+      "spoken_bn": "নবী কারীম",
+      "category": "honorific",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "তাবারানী",
+      "spoken_bn": "তা-বা-রা-নী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "আল-আযকার",
+      "spoken_bn": "আল আয-কার",
+      "category": "book_name",
+      "pause_after_ms": 130
+    },
+    {
+      "source": "আবু দাউদ",
+      "spoken_bn": "আবু দা-উদ",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "মুদাররাজ",
+      "spoken_bn": "মু-দার-রাজ",
+      "category": "grade",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "রাব্বানা",
+      "spoken_bn": "রাব-বা-না",
+      "category": "dhikr",
+      "pause_after_ms": 140
+    },
+    {
+      "source": "ইব্রাহিম",
+      "spoken_bn": "ইব-রা-হীম",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "যুল-কিফল",
+      "spoken_bn": "যুল কিফ-ল",
+      "category": "prophet",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "সুলাইমান",
+      "spoken_bn": "সু-লাই-মান",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "মুআবিয়া",
+      "spoken_bn": "মু-আ-বি-য়া",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "সুমাইয়া",
+      "spoken_bn": "সু-মাই-য়া",
+      "category": "sahaba",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "হিদায়াত",
+      "spoken_bn": "হি-দা-য়াত",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "পুলসিরাত",
+      "spoken_bn": "পুল-সি-রাত",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "আওয়াবীন",
+      "spoken_bn": "আ-ওয়া-বীন",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "তাশাহহুদ",
+      "spoken_bn": "তা-শাহ-হুদ",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "মুত্তাকী",
+      "spoken_bn": "মুত-তা-কী",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "সূরা নাস",
+      "spoken_bn": "সূ-রা নাস",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "(রাযি.)",
+      "spoken_bn": "রাদিয়াল্লাহু আনহু",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "(রাযিঃ)",
+      "spoken_bn": "রাদিয়াল্লাহু আনহু",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "(রাহি.)",
+      "spoken_bn": "রহিমাহুল্লাহ",
+      "category": "honorific",
+      "pause_after_ms": 160
+    },
+    {
+      "source": "(হাফি.)",
+      "spoken_bn": "হাফিযাহুল্লাহ",
+      "category": "honorific",
+      "pause_after_ms": 150
+    },
+    {
+      "source": "বাইহাকী",
+      "spoken_bn": "বাই-হা-কী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "তিরমিযী",
+      "spoken_bn": "তির-মি-যী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "তিরমিজি",
+      "spoken_bn": "তির-মি-যী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "নাসায়ী",
+      "spoken_bn": "না-সা-ঈ",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "ইবরাহীম",
+      "spoken_bn": "ইব-রা-হীম",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইয়াকুব",
+      "spoken_bn": "ই-য়া-কূব",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "শুয়াইব",
+      "spoken_bn": "শু-আইব",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইলিয়াস",
+      "spoken_bn": "ইল-ই-য়াস",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "জিবরাঈল",
+      "spoken_bn": "জিব-রা-ঈল",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইসরাফীল",
+      "spoken_bn": "ইস-রা-ফীল",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "মুহাজির",
+      "spoken_bn": "মু-হা-জির",
+      "category": "sahaba",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "তাকওয়া",
+      "spoken_bn": "তাক-ওয়া",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "নিয়্যত",
+      "spoken_bn": "নি-য়ত",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "কিয়ামত",
+      "spoken_bn": "কি-য়া-মত",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "জান্নাত",
+      "spoken_bn": "জান-নাত",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "তারাবীহ",
+      "spoken_bn": "তা-রা-বীহ",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "তাওয়াফ",
+      "spoken_bn": "তা-ওয়াফ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "কুরবানী",
+      "spoken_bn": "কুর-বা-নী",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ওয়াজিব",
+      "spoken_bn": "ওয়া-জিব",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "সুন্নাহ",
+      "spoken_bn": "সুন-নাহ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "খিয়ানত",
+      "spoken_bn": "খি-য়া-নত",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "মুসাফির",
+      "spoken_bn": "মু-সা-ফির",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "শাওয়াল",
+      "spoken_bn": "শা-ওয়াল",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "(রহি.)",
+      "spoken_bn": "রহিমাহুল্লাহ",
+      "category": "honorific",
+      "pause_after_ms": 160
+    },
+    {
+      "source": "তা'আলা",
+      "spoken_bn": "তাআলা",
+      "category": "honorific",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "তা‘আলা",
+      "spoken_bn": "তাআলা",
+      "category": "honorific",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "তাআ'লা",
+      "spoken_bn": "তাআলা",
+      "category": "honorific",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "বাযযার",
+      "spoken_bn": "বায-যার",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "বুখারী",
+      "spoken_bn": "বু-খা-রী",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "মুনকার",
+      "spoken_bn": "মুন-কার",
+      "category": "grade",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "মাওকূফ",
+      "spoken_bn": "মাও-কূফ",
+      "category": "grade",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "মুরসাল",
+      "spoken_bn": "মুর-সাল",
+      "category": "grade",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "তাসবীহ",
+      "spoken_bn": "তাস-বীহ",
+      "category": "dhikr",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "তাহমীদ",
+      "spoken_bn": "তাহ-মীদ",
+      "category": "dhikr",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "তাহলীল",
+      "spoken_bn": "তাহ-লীল",
+      "category": "dhikr",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "তাকবীর",
+      "spoken_bn": "তাক-বীর",
+      "category": "dhikr",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "ইসমাইল",
+      "spoken_bn": "ইস-মা-ঈল",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "আইয়ুব",
+      "spoken_bn": "আই-য়ূব",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "জিবরীল",
+      "spoken_bn": "জিব-রীল",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "মীকাঈল",
+      "spoken_bn": "মী-কা-ঈল",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "আযরাঈল",
+      "spoken_bn": "আয-রা-ঈল",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "তাওহীদ",
+      "spoken_bn": "তাও-হীদ",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "নিয়্যত",
+      "spoken_bn": "নি-য়ত",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "আখিরাত",
+      "spoken_bn": "আ-খি-রাত",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "বারযাখ",
+      "spoken_bn": "বার-যাখ",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "শাফাআত",
+      "spoken_bn": "শা-ফা-আত",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "তাকদীর",
+      "spoken_bn": "তাক-দীর",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "মাগরিব",
+      "spoken_bn": "মাগ-রিব",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "সিয়াম",
+      "spoken_bn": "সি-য়াম",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইতিকাফ",
+      "spoken_bn": "ই-তি-কাফ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "সাদাকা",
+      "spoken_bn": "সা-দা-কা",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "মাকরুহ",
+      "spoken_bn": "মাক-রূহ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "বিদ‘আত",
+      "spoken_bn": "বিদ-আত",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ফতোয়া",
+      "spoken_bn": "ফ-তো-য়া",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "কিয়াস",
+      "spoken_bn": "কি-য়াস",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "মাখরাজ",
+      "spoken_bn": "মাখ-রাজ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "তাজবীদ",
+      "spoken_bn": "তাজ-বীদ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "তাফসীর",
+      "spoken_bn": "তাফ-সীর",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "তাবলীগ",
+      "spoken_bn": "তাব-লীগ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "মুহসিন",
+      "spoken_bn": "মুহ-সিন",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "মুসলিম",
+      "spoken_bn": "মুস-লিম",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "উম্মাহ",
+      "spoken_bn": "উম-মাহ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "মুহররম",
+      "spoken_bn": "মু-হর-রম",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "মাসনুন",
+      "spoken_bn": "মাস-নূন",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "(সা.)",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "(সাঃ)",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "(রা.)",
+      "spoken_bn": "রাদিয়াল্লাহু আনহু",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "(রাঃ)",
+      "spoken_bn": "রাদিয়াল্লাহু আনহু",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "(রহ.)",
+      "spoken_bn": "রহিমাহুল্লাহ",
+      "category": "honorific",
+      "pause_after_ms": 160
+    },
+    {
+      "source": "(রহঃ)",
+      "spoken_bn": "রহিমাহুল্লাহ",
+      "category": "honorific",
+      "pause_after_ms": 160
+    },
+    {
+      "source": "হিজরী",
+      "spoken_bn": "হিজ-রী",
+      "category": "honorific",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "বিনতে",
+      "spoken_bn": "বিন-তে",
+      "category": "honorific",
+      "pause_after_ms": 60
+    },
+    {
+      "source": "নাসাঈ",
+      "spoken_bn": "না-সা-ঈ",
+      "category": "book_name",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "মাওযূ",
+      "spoken_bn": "মও-যূ",
+      "category": "grade",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "মারফূ",
+      "spoken_bn": "মার-ফূ",
+      "category": "grade",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "মাকতূ",
+      "spoken_bn": "মাক-তূ",
+      "category": "grade",
+      "pause_after_ms": 110
+    },
+    {
+      "source": "ইসনাদ",
+      "spoken_bn": "ইস-নাদ",
+      "category": "grade",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "ইদরীস",
+      "spoken_bn": "ইদ-রীস",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইসহাক",
+      "spoken_bn": "ইস-হাক",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইউসুফ",
+      "spoken_bn": "ইউ-সুফ",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "হারুন",
+      "spoken_bn": "হা-রূন",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইউনুস",
+      "spoken_bn": "ইউ-নুস",
+      "category": "prophet",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "আনসার",
+      "spoken_bn": "আন-সার",
+      "category": "sahaba",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "তাবেঈ",
+      "spoken_bn": "তা-বে-ঈ",
+      "category": "sahaba",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "নিফাক",
+      "spoken_bn": "নি-ফাক",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইহসান",
+      "spoken_bn": "ইহ-সান",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইখলাস",
+      "spoken_bn": "ইখ-লাস",
+      "category": "islamic_term",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "রিয়া",
+      "spoken_bn": "রি-য়া",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "তাওবা",
+      "spoken_bn": "তও-বা",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "কোরআন",
+      "spoken_bn": "কুর-আন",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "কুরআন",
+      "spoken_bn": "কুর-আন",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইশরাক",
+      "spoken_bn": "ইশ-রাক",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "জুমুআ",
+      "spoken_bn": "জু-মু-আ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "খুৎবা",
+      "spoken_bn": "খুত-বা",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "সিজদা",
+      "spoken_bn": "সিজ-দা",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "ইকামত",
+      "spoken_bn": "ই-কা-মত",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "সেহরি",
+      "spoken_bn": "সেহ-রি",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "ইফতার",
+      "spoken_bn": "ইফ-তার",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "ফিতরা",
+      "spoken_bn": "ফিত-রা",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "যাকাত",
+      "spoken_bn": "যা-কাত",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইহরাম",
+      "spoken_bn": "ইহ-রাম",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "আরাফা",
+      "spoken_bn": "আ-রা-ফা",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "মুবাহ",
+      "spoken_bn": "মু-বাহ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "বিদআত",
+      "spoken_bn": "বিদ-আত",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "শরীআহ",
+      "spoken_bn": "শ-রী-আহ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "যুলুম",
+      "spoken_bn": "যু-লুম",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইনসাফ",
+      "spoken_bn": "ইন-সাফ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "আমানত",
+      "spoken_bn": "আ-মা-নত",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "সীরাত",
+      "spoken_bn": "সী-রাত",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "মুমিন",
+      "spoken_bn": "মু-মিন",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "ওলামা",
+      "spoken_bn": "ও-লা-মা",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "শাবান",
+      "spoken_bn": "শা-বান",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "রমযান",
+      "spoken_bn": "রম-যান",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "রমজান",
+      "spoken_bn": "রম-যান",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "যিলকদ",
+      "spoken_bn": "যিল-কদ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "যিলহজ",
+      "spoken_bn": "যিল-হজ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "আশুরা",
+      "spoken_bn": "আ-শূ-রা",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "মিরাজ",
+      "spoken_bn": "মি-রাজ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "হিজরত",
+      "spoken_bn": "হিজ-রত",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "(স.)",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "(দ.)",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "(দঃ)",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "SAWS",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "PBUH",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "(আ.)",
+      "spoken_bn": "আলাইহিস সালাম",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "(আঃ)",
+      "spoken_bn": "আলাইহিস সালাম",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "(AS)",
+      "spoken_bn": "আলাইহিস সালাম",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "(RA)",
+      "spoken_bn": "রাদিয়াল্লাহু আনহু",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "(RZ)",
+      "spoken_bn": "রাদিয়াল্লাহু আনহু",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "(RH)",
+      "spoken_bn": "রহিমাহুল্লাহ",
+      "category": "honorific",
+      "pause_after_ms": 160
+    },
+    {
+      "source": "(জঃ)",
+      "spoken_bn": "জাল্লা জালালুহু",
+      "category": "honorific",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "ইবনে",
+      "spoken_bn": "ইব-নে",
+      "category": "honorific",
+      "pause_after_ms": 60
+    },
+    {
+      "source": "সহীহ",
+      "spoken_bn": "সহীহ",
+      "category": "grade",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "মওযূ",
+      "spoken_bn": "মও-যূ",
+      "category": "grade",
+      "pause_after_ms": 120
+    },
+    {
+      "source": "আহাদ",
+      "spoken_bn": "আ-হাদ",
+      "category": "grade",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "মাতন",
+      "spoken_bn": "মা-তন",
+      "category": "grade",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "রাবী",
+      "spoken_bn": "রা-বী",
+      "category": "grade",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "আমীন",
+      "spoken_bn": "আ-মীন",
+      "category": "dhikr",
+      "pause_after_ms": 180
+    },
+    {
+      "source": "মূসা",
+      "spoken_bn": "মূ-সা",
+      "category": "prophet",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "দাউদ",
+      "spoken_bn": "দা-ঊদ",
+      "category": "prophet",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "শিরক",
+      "spoken_bn": "শির-ক",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ঈমান",
+      "spoken_bn": "ঈ-মান",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "শোকর",
+      "spoken_bn": "শোক-র",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "বিতর",
+      "spoken_bn": "বি-তর",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "যোহর",
+      "spoken_bn": "যো-হর",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "রুকু",
+      "spoken_bn": "রু-কু",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "আযান",
+      "spoken_bn": "আ-যান",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "ফিকহ",
+      "spoken_bn": "ফিক-হ",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইজমা",
+      "spoken_bn": "ইজ-মা",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "গীবত",
+      "spoken_bn": "গী-বত",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
     {
       "source": "সা.",
       "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
@@ -9,7 +2254,13 @@
       "pause_after_ms": 220
     },
     {
-      "source": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "source": "সাঃ",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
+      "pause_after_ms": 220
+    },
+    {
+      "source": "SAW",
       "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
       "category": "honorific",
       "pause_after_ms": 220
@@ -21,14 +2272,8 @@
       "pause_after_ms": 180
     },
     {
-      "source": "রাদিয়াল্লাহু আনহু",
+      "source": "রাঃ",
       "spoken_bn": "রাদিয়াল্লাহু আনহু",
-      "category": "honorific",
-      "pause_after_ms": 180
-    },
-    {
-      "source": "রাদিয়াল্লাহু আনহা",
-      "spoken_bn": "রাদিয়াল্লাহু আনহা",
       "category": "honorific",
       "pause_after_ms": 180
     },
@@ -39,69 +2284,147 @@
       "pause_after_ms": 160
     },
     {
+      "source": "রহঃ",
+      "spoken_bn": "রহিমাহুল্লাহ",
+      "category": "honorific",
+      "pause_after_ms": 160
+    },
+    {
+      "source": "SWT",
+      "spoken_bn": "সুবহানাহু ওয়া তাআলা",
+      "category": "honorific",
+      "pause_after_ms": 190
+    },
+    {
+      "source": "নং:",
+      "spoken_bn": "নম্বর",
+      "category": "honorific",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "নং-",
+      "spoken_bn": "নম্বর",
+      "category": "honorific",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "পৃ.",
+      "spoken_bn": "পৃষ্ঠা",
+      "category": "honorific",
+      "pause_after_ms": 60
+    },
+    {
+      "source": "পৃঃ",
+      "spoken_bn": "পৃষ্ঠা",
+      "category": "honorific",
+      "pause_after_ms": 60
+    },
+    {
+      "source": "জঈফ",
+      "spoken_bn": "যঈফ",
+      "category": "grade",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "যঈফ",
+      "spoken_bn": "য-ঈফ",
+      "category": "grade",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "সনদ",
+      "spoken_bn": "স-নদ",
+      "category": "grade",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "শায",
+      "spoken_bn": "শায",
+      "category": "grade",
+      "pause_after_ms": 100
+    },
+    {
+      "source": "আদম",
+      "spoken_bn": "আ-দম",
+      "category": "prophet",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "নূহ",
+      "spoken_bn": "নূহ",
+      "category": "prophet",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "ঈসা",
+      "spoken_bn": "ঈ-সা",
+      "category": "prophet",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "লুত",
+      "spoken_bn": "লূত",
+      "category": "prophet",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "সবর",
+      "spoken_bn": "সব-র",
+      "category": "islamic_term",
+      "pause_after_ms": 90
+    },
+    {
+      "source": "ইশা",
+      "spoken_bn": "ই-শা",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "ফজর",
+      "spoken_bn": "ফ-জর",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
+      "source": "রজব",
+      "spoken_bn": "র-জব",
+      "category": "islamic_term",
+      "pause_after_ms": 80
+    },
+    {
       "source": "আ.",
       "spoken_bn": "আলাইহিস সালাম",
       "category": "honorific",
       "pause_after_ms": 180
     },
     {
-      "source": "তিরমিযী",
-      "spoken_bn": "তির-মি-যী",
-      "category": "book_name",
-      "pause_after_ms": 120
+      "source": "আঃ",
+      "spoken_bn": "আলাইহিস সালাম",
+      "category": "honorific",
+      "pause_after_ms": 180
     },
     {
-      "source": "বুখারী",
-      "spoken_bn": "বু-খা-রী",
-      "category": "book_name",
-      "pause_after_ms": 120
+      "source": "নং",
+      "spoken_bn": "নম্বর",
+      "category": "honorific",
+      "pause_after_ms": 60
     },
     {
-      "source": "সহীহ মুসলিম",
-      "spoken_bn": "ছহীহ মুসলিম",
-      "category": "book_name",
-      "pause_after_ms": 140
+      "source": "খ.",
+      "spoken_bn": "খণ্ড",
+      "category": "honorific",
+      "pause_after_ms": 60
     },
     {
-      "source": "ইবনে মাজাহ",
-      "spoken_bn": "ইবনে মা-জাহ",
-      "category": "book_name",
-      "pause_after_ms": 120
+      "source": "খঃ",
+      "spoken_bn": "খণ্ড",
+      "category": "honorific",
+      "pause_after_ms": 60
     },
     {
-      "source": "আবু দাউদ",
-      "spoken_bn": "আবু দা-উদ",
-      "category": "book_name",
-      "pause_after_ms": 120
-    },
-    {
-      "source": "নাসাঈ",
-      "spoken_bn": "না-সা-ঈ",
-      "category": "book_name",
-      "pause_after_ms": 120
-    },
-    {
-      "source": "মুত্তাফাকুন আলাইহি",
-      "spoken_bn": "মুত্তাফাকুন আলাইহ",
-      "category": "grade",
-      "pause_after_ms": 200
-    },
-    {
-      "source": "সুবহানাল্লাহ",
-      "spoken_bn": "সুবহা-নাল্লাহ",
-      "category": "dhikr",
-      "pause_after_ms": 200
-    },
-    {
-      "source": "আলহামদুলিল্লাহ",
-      "spoken_bn": "আলহামদু-লিল্লাহ",
-      "category": "dhikr",
-      "pause_after_ms": 200
-    },
-    {
-      "source": "আল্লাহু আকবার",
-      "spoken_bn": "আল্লাহু আকবার",
-      "category": "dhikr",
+      "source": "ﷺ",
+      "spoken_bn": "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম",
+      "category": "honorific",
       "pause_after_ms": 220
     }
   ]

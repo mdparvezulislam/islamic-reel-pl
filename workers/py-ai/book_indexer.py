@@ -247,11 +247,31 @@ def run_indexer(pdf_file: str, start_page: int | None = None, max_pages: int = 2
                     f"{SPOKEN_BANGLA_SYSTEM_RULES}"
                 )
 
-                resp = client.models.generate_content(
-                    model="gemini-3.5-flash-lite",
-                    contents=[types.Part.from_bytes(data=img_bytes, mime_type="image/png"), prompt],
-                    config=types.GenerateContentConfig(response_mime_type="application/json"),
-                )
+                resp = None
+                last_api_err: Exception | None = None
+                for attempt in range(4):
+                    try:
+                        resp = client.models.generate_content(
+                            model="gemini-3.5-flash-lite",
+                            contents=[types.Part.from_bytes(data=img_bytes, mime_type="image/png"), prompt],
+                            config=types.GenerateContentConfig(response_mime_type="application/json"),
+                        )
+                        break
+                    except Exception as api_exc:
+                        last_api_err = api_exc
+                        msg = str(api_exc)
+                        if any(k in msg for k in ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "DEADLINE", "timeout")):
+                            wait_s = [5, 15, 30, 60][attempt]
+                            conn.execute(
+                                "UPDATE book_index_progress SET last_message=?, updated_at=? WHERE pdf_file=?",
+                                (f"Rate limit on page {pnum} — waiting {wait_s}s (retry {attempt+1}/4)", datetime.now(timezone.utc).isoformat(), safe_name),
+                            )
+                            conn.commit()
+                            time.sleep(wait_s)
+                        else:
+                            raise
+                if resp is None:
+                    raise RuntimeError(f"Page {pnum} failed after retries: {last_api_err}")
                 items = json.loads(resp.text)
                 if not isinstance(items, list):
                     items = [items] if isinstance(items, dict) else []

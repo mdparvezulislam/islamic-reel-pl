@@ -42,6 +42,7 @@ export function HadithVaultPage() {
 
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
+  const [vaultLimit, setVaultLimit] = useState(60);
   const [showPdfScan, setShowPdfScan] = useState(true);
   const [scanPageOffset, setScanPageOffset] = useState(0);
   const [extractPageInput, setExtractPageInput] = useState("");
@@ -188,37 +189,48 @@ export function HadithVaultPage() {
             {filtered.length === 0 ? (
               <p className="text-xs text-studio-muted p-4 text-center">No matching Hadiths.</p>
             ) : (
-              filtered.map((item) => {
-                const active = selected?.id === item.id;
-                return (
+              <>
+                {filtered.slice(0, vaultLimit).map((item) => {
+                  const active = selected?.id === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setSelectedHadithId(item.id)}
+                      className={`w-full p-3 rounded-control border text-left transition-colors space-y-1 ${
+                        active
+                          ? "bg-studio-accent-soft border-studio-accent"
+                          : "bg-studio-elevated border-transparent hover:border-studio-border-strong"
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-semibold text-studio-text">
+                          #{item.hadith_number} · p.{item.source_pdf_page}
+                        </span>
+                        <Pill tone={item.verification_status === "LOCKED" ? "verified" : "warning"}>
+                          {item.verification_status === "LOCKED" && <Lock className="w-2.5 h-2.5" />}
+                          {item.verification_status}
+                        </Pill>
+                      </div>
+                      <p className="text-xs font-bangla text-studio-muted line-clamp-2 leading-snug">
+                        {item.bangla_translation}
+                      </p>
+                      <p className="text-[11px] font-bangla text-studio-subtle truncate">
+                        {item.grade} ({item.grade_source})
+                      </p>
+                    </button>
+                  );
+                })}
+                {filtered.length > vaultLimit && (
                   <button
-                    key={item.id}
                     type="button"
-                    onClick={() => setSelectedHadithId(item.id)}
-                    className={`w-full p-3 rounded-control border text-left transition-colors space-y-1 ${
-                      active
-                        ? "bg-studio-accent-soft border-studio-accent"
-                        : "bg-studio-elevated border-transparent hover:border-studio-border-strong"
-                    }`}
+                    onClick={() => setVaultLimit((n) => n + 80)}
+                    className="w-full min-h-[34px] rounded-control text-xs font-medium border border-studio-border bg-studio-surface hover:bg-studio-elevated text-studio-text"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-xs font-semibold text-studio-text">
-                        #{item.hadith_number} · p.{item.source_pdf_page}
-                      </span>
-                      <Pill tone={item.verification_status === "LOCKED" ? "verified" : "warning"}>
-                        {item.verification_status === "LOCKED" && <Lock className="w-2.5 h-2.5" />}
-                        {item.verification_status}
-                      </Pill>
-                    </div>
-                    <p className="text-xs font-bangla text-studio-muted line-clamp-2 leading-snug">
-                      {item.bangla_translation}
-                    </p>
-                    <p className="text-[11px] font-bangla text-studio-subtle truncate">
-                      {item.grade} ({item.grade_source})
-                    </p>
+                    Show more ({filtered.length - vaultLimit} remaining)
                   </button>
-                );
-              })
+                )}
+              </>
             )}
           </div>
         </StudioCard>

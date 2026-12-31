@@ -1,21 +1,37 @@
 import lexiconJson from "../data/arabic_bangla_lexicon.json";
 
+export type LexiconCategory =
+  | "honorific"
+  | "book_name"
+  | "grade"
+  | "dhikr"
+  | "prophet"
+  | "sahaba"
+  | "islamic_term"
+  | "custom";
+
 export interface LexiconEntry {
   source: string;
   spoken_bn: string;
-  category: "honorific" | "book_name" | "grade" | "dhikr" | "custom";
+  category: LexiconCategory;
   pause_after_ms: number;
 }
 
 export const DEFAULT_PRONUNCIATION_LEXICON: LexiconEntry[] =
   lexiconJson.entries as LexiconEntry[];
 
+/**
+ * Applies Arabic-Bangla pronunciation rules longest-source-first so compound
+ * honorifics/book names match before shorter abbreviations (e.g. `(রা. আনহুমা)` before `রা.`).
+ */
 export function applyPronunciationLexicon(
   text: string,
   entries: LexiconEntry[] = DEFAULT_PRONUNCIATION_LEXICON
 ): string {
+  const ordered = [...entries].sort((a, b) => b.source.length - a.source.length);
   let output = text;
-  for (const entry of entries) {
+  for (const entry of ordered) {
+    if (!entry.source) continue;
     output = output.split(entry.source).join(entry.spoken_bn);
   }
   return output;
