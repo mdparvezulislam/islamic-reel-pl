@@ -743,15 +743,15 @@ def cmd_models_status() -> dict:
         },
         {
             "id": "EMTIAZZ/banglabox-bangladeshi-bangla-tts",
-            "display_name": "BanglaBox TTS (Optional Consent-Only)",
-            "purpose": "Optional MIT zero-shot local cloning — NEVER clone without explicit consent",
+            "display_name": "BanglaBox TTS (Zero-Shot Local Cloning)",
+            "purpose": "0.5% CER Bangladeshi Bangla zero-shot cloning (isolated venv · workers/py-ai/banglabox_adapter.py)",
             "runtime": "optional-plugin",
-            "license": "MIT model (gated corpus)",
+            "license": "MIT (public)",
             "commercial_ok": True,
-            "installed": banglabox_size > 50_000_000,
+            "installed": (banglabox_dir / "pretrained_models/t3_cfg.safetensors").exists(),
             "loaded_in_ram": False,
-            "size_bytes": banglabox_size or 2_254_857_830,
-            "sha256": "optional-not-installed",
+            "size_bytes": banglabox_size or 3_200_000_000,
+            "sha256": "ready-to-install" if banglabox_size <= 50_000_000 else "installed",
             "path_hint": str(banglabox_dir),
         },
     ]
@@ -957,18 +957,30 @@ def cmd_publish_direct(
     hrow = conn.execute("SELECT * FROM hadiths WHERE id = ? LIMIT 1", (hadith_id,)).fetchone()
     h = dict(hrow) if hrow else {}
 
-    title = title_bn.strip() or f"{h.get('book_name_bn', 'হাদিস শিক্ষা')} — হাদিস নং {h.get('hadith_number', '')} #Shorts"
+    beats_list = meta.get("beats") or []
+    viral_hook = ""
+    if beats_list and isinstance(beats_list[0], dict):
+        viral_hook = str(beats_list[0].get("caption_bn") or beats_list[0].get("narration_bn") or "").strip()
+    if not viral_hook:
+        ch = str(h.get("chapter_bn") or "").strip()
+        viral_hook = f"{ch} — হাদিস নং {h.get('hadith_number', '')}" if ch else f"জীবন বদলে দেওয়ার মতো হাদিস · নং {h.get('hadith_number', '')}"
+    viral_hook = viral_hook[:92].strip().rstrip("।")
+
+    title = title_bn.strip() or f"{viral_hook} | {h.get('book_name_bn', 'হাদিস শিক্ষা')} #{h.get('hadith_number', '')} #Shorts"
     desc = description_bn.strip() or (
-        f"{h.get('spoken_script_bn') or h.get('bangla_translation', '')}\n\n"
-        f"সূত্র: {h.get('book_name_bn', '')}, হাদিস {h.get('hadith_number', '')} · "
-        f"{h.get('grade', '')} ({h.get('grade_source', '')})\n"
-        "#Hadith #BanglaHadith #IslamicReels #Shorts"
+        f"✨ {viral_hook}\n\n"
+        f"📌 সম্পূর্ণ হাদিস (আরবি ও বাংলা অনুবাদ + সূত্র) কমেন্টে দেওয়া আছে 👇\n"
+        f"#Hadith #BanglaHadith #IslamicReels #Shorts"
     )
+    narrator_line = f"রাবী: {h.get('narrator_bn', '').strip()}\n" if str(h.get("narrator_bn") or "").strip() else ""
+    chapter_line = f"অধ্যায়: {h.get('chapter_bn', '').strip()}\n" if str(h.get("chapter_bn") or "").strip() else ""
     comment = first_comment_bn.strip() or (
-        f"{h.get('arabic_text', '')}\n\n"
-        f"{h.get('bangla_translation', '')}\n\n"
-        f"সূত্র: {h.get('book_name_bn', '')}, হাদিস {h.get('hadith_number', '')} · "
-        f"{h.get('grade', '')} ({h.get('grade_source', '')})"
+        f"📖 সম্পূর্ণ হাদিস ও সূত্র\n"
+        f"গ্রন্থ: {h.get('book_name_bn', '')} · হাদিস নং: {h.get('hadith_number', '')}\n"
+        f"{chapter_line}{narrator_line}"
+        f"মান: {h.get('grade', '')} ({h.get('grade_source', '')})\n\n"
+        f"আরবি (মূল):\n{h.get('arabic_text', '')}\n\n"
+        f"বাংলা অনুবাদ:\n{h.get('bangla_translation', '')}"
     )
 
     is_live = mode.strip().lower() == "live"

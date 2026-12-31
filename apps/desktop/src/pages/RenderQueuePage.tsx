@@ -127,14 +127,21 @@ export function RenderQueuePage() {
 
   const openPublishModal = (exp: VaultExportItem) => {
     const h = hadiths.find((x) => x.id === exp.hadith_id) ?? targetHadith;
+    const viralHook = h
+      ? (h.chapter_bn
+          ? `${h.chapter_bn} — হাদিস নং ${h.hadith_number}`
+          : `জীবন বদলে দেওয়ার মতো হাদিস · নং ${h.hadith_number}`)
+      : exp.job_id;
     const title = h
-      ? `${h.book_name_bn} — হাদিস নং ${h.hadith_number} #Shorts`
+      ? `${viralHook} | ${h.book_name_bn} #Shorts`
       : `${exp.job_id} #Shorts`;
     const desc = h
-      ? `${h.spoken_script_bn || h.bangla_translation}\n\nসূত্র: ${h.book_name_bn}, হাদিস ${h.hadith_number} · ${h.grade} (${h.grade_source})\n#Hadith #BanglaHadith #IslamicReels #Shorts`
+      ? `✨ ${viralHook}\n\n📌 সম্পূর্ণ হাদিস (আরবি, বাংলা ও সূত্র) কমেন্টে দেওয়া আছে 👇\n#Hadith #BanglaHadith #IslamicReels #Shorts`
       : `#Hadith #BanglaHadith #IslamicReels`;
+    const chapterLine = h?.chapter_bn ? `অধ্যায়: ${h.chapter_bn}\n` : "";
+    const narratorLine = h?.narrator_bn ? `রাবী: ${h.narrator_bn}\n` : "";
     const comment = h
-      ? `${h.arabic_text}\n\n${h.bangla_translation}\n\nসূত্র: ${h.book_name_bn}, হাদিস ${h.hadith_number} · ${h.grade} (${h.grade_source})`
+      ? `📖 সম্পূর্ণ হাদিস ও সূত্র\nগ্রন্থ: ${h.book_name_bn} · হাদিস নং: ${h.hadith_number}\n${chapterLine}${narratorLine}মান: ${h.grade} (${h.grade_source})\n\nআরবি (মূল):\n${h.arabic_text}\n\nবাংলা অনুবাদ:\n${h.bangla_translation}`
       : "";
     setPubTarget(exp);
     setPubTitle(title);

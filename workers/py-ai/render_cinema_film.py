@@ -137,21 +137,23 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
   .hud {{
     position: absolute; inset: 0;
     display: flex; flex-direction: column; justify-content: space-between;
-    padding: 104px 60px 134px;
+    padding: 108px 64px 310px;
     pointer-events: none;
+    perspective: 1200px;
   }}
 
   /* Locked SQLite Reference Badge (always displays grade_source!) */
   .badge-wrap {{
-    display: flex; justify-content: space-between; align-items: center;
+    display: flex; justify-content: center; align-items: center;
+    z-index: 4;
   }}
   .badge {{
     display: inline-flex; align-items: center; gap: 12px;
-    padding: 13px 26px; border-radius: 999px;
+    padding: 12px 26px; border-radius: 999px;
     background: linear-gradient(135deg, rgba(14, 18, 26, 0.82), rgba(8, 11, 16, 0.68));
     border: 1.5px solid rgba(238, 198, 118, 0.85);
     box-shadow: 0 10px 28px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 245, 214, 0.25);
-    color: #F9E9C2; font-size: 25px; font-weight: 600; letter-spacing: 0.01em;
+    color: #F9E9C2; font-size: 24px; font-weight: 600; letter-spacing: 0.01em;
     backdrop-filter: blur(8px);
   }}
   .badge .sep {{ opacity: 0.4; }}
@@ -161,10 +163,57 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
     background: #67EAB7; box-shadow: 0 0 12px #67EAB7;
   }}
 
+  /* Dynamic 3D Kinetic Choreography Container */
   .center-low {{
+    position: relative;
     display: flex; flex-direction: column; align-items: center; text-align: center;
     gap: 20px; width: 100%;
+    transform-style: preserve-3d;
+    transition: none;
   }}
+  .hud[data-layout="top_drop"] .center-low {{
+    position: absolute; left: 64px; right: 64px; top: 215px; width: auto;
+    align-items: flex-start; text-align: left;
+  }}
+  .hud[data-layout="top_drop"] .medallion-stage {{
+    display: none;
+  }}
+  .hud[data-layout="center_hero"] .center-low {{
+    position: absolute; left: 56px; right: 56px; top: 50%; width: auto;
+    transform: translateY(-56%);
+  }}
+  .hud[data-layout="split_cascade"] .center-low {{
+    position: absolute; left: 64px; right: 64px; bottom: 320px; width: auto;
+    align-items: center;
+  }}
+  .hud[data-layout="focus_stack"] .center-low {{
+    position: absolute; left: 56px; right: 56px; bottom: 318px; width: auto;
+    align-items: center;
+  }}
+
+  /* Top-drop champagne-gold editorial bar */
+  .lyric-accent-bar {{
+    display: none;
+    width: 84px; height: 6px; border-radius: 999px;
+    background: linear-gradient(90deg, #FFE8A3, #D29636);
+    box-shadow: 0 0 22px rgba(246, 200, 96, 0.85);
+    margin-bottom: 4px;
+  }}
+  .hud[data-layout="top_drop"] .lyric-accent-bar {{ display: block; }}
+
+  /* Previous / Next Apple-Music style depth lyric context lines */
+  .lyric-ghost {{
+    display: none;
+    max-width: 900px;
+    font-family: 'HindLocal', sans-serif;
+    font-size: 31px; font-weight: 600; line-height: 1.3;
+    color: rgba(255, 248, 230, 0.34);
+    text-shadow: 0 4px 14px rgba(0, 0, 0, 0.78);
+    filter: blur(1.4px);
+    transform: translateZ(-40px) scale(0.92);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }}
+  .hud[data-layout="focus_stack"] .lyric-ghost {{ display: block; }}
 
   /* Animated Sacred Geometry Halo + 3D Gold Medallion */
   .medallion-stage {{
@@ -221,33 +270,64 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
     padding: 0 12px;
   }}
 
-  /* Airy Kinetic Word-by-Word Bangla Subtitles (NO dark block covering the scene!) */
+  /* 3D Kinetic Word-by-Word Lyric Subtitles (Apple Music / Cinema Grade!) */
   .subtitle-line {{
-    max-width: 960px; min-height: 162px;
-    display: flex; flex-wrap: wrap; justify-content: center; align-content: flex-start;
-    gap: 6px 14px;
+    max-width: 940px; min-height: 150px;
+    display: flex; flex-wrap: wrap; justify-content: center; align-content: center;
+    gap: 10px 18px;
     font-family: 'HindLocal', sans-serif;
-    font-size: 46px; font-weight: 700; line-height: 1.38;
-    padding: 4px 10px;
+    font-size: 54px; font-weight: 700; line-height: 1.32;
+    padding: 10px 14px;
+    transform-style: preserve-3d;
+    transform-origin: center center;
+  }}
+  .hud[data-layout="top_drop"] .subtitle-line {{
+    justify-content: flex-start;
+    font-size: 52px;
+    max-width: 890px;
+    text-align: left;
+    padding-left: 0;
+  }}
+  .hud[data-layout="center_hero"] .subtitle-line {{
+    font-size: 62px;
+    line-height: 1.28;
+    gap: 12px 20px;
+    text-align: center;
+  }}
+  .hud[data-layout="split_cascade"] .subtitle-line {{
+    font-size: 52px;
+    gap: 12px 22px;
   }}
   .word {{
     display: inline-block;
-    color: rgba(255, 250, 238, 0.56);
-    text-shadow: 0 4px 18px rgba(0, 0, 0, 0.95), 0 2px 6px rgba(0, 0, 0, 0.95);
+    color: rgba(255, 249, 236, 0.62);
+    text-shadow:
+      0 6px 20px rgba(0, 0, 0, 0.94),
+      0 2px 6px rgba(0, 0, 0, 0.96);
     transform-origin: center bottom;
+    will-change: transform, opacity;
   }}
   .word.spoken {{
     color: #FFFFFF;
+    text-shadow:
+      0 8px 24px rgba(0, 0, 0, 0.94),
+      0 2px 6px rgba(0, 0, 0, 0.98),
+      0 0 12px rgba(255, 244, 214, 0.18);
   }}
   .word.active {{
-    color: #FFE08C;
-    text-shadow: 0 0 26px rgba(247, 200, 92, 0.72), 0 4px 18px rgba(0, 0, 0, 0.96);
+    color: #FFE89A;
+    text-shadow:
+      0 0 34px rgba(255, 200, 74, 0.92),
+      0 0 16px rgba(255, 236, 170, 0.85),
+      0 12px 28px rgba(0, 0, 0, 0.96),
+      0 2px 6px rgba(0, 0, 0, 0.98);
   }}
 
-  /* Slim golden progress thread & minimal brand mark */
+  /* Slim golden progress thread & minimal brand mark anchored safely above bottom UI */
   .footer-wrap {{
-    width: 100%; display: flex; flex-direction: column; align-items: center; gap: 12px;
-    margin-top: 8px;
+    position: fixed; left: 64px; right: 64px; bottom: 256px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    z-index: 4;
   }}
   .progress-track {{
     width: 100%; height: 5px; border-radius: 999px;
@@ -307,12 +387,15 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
       </div>
 
       <p class="arabic" id="arabic-text" dir="rtl" lang="ar"></p>
+      <div class="lyric-accent-bar"></div>
+      <div class="lyric-ghost" id="lyric-prev" lang="bn"></div>
       <div class="subtitle-line" id="subtitle-line" lang="bn"></div>
+      <div class="lyric-ghost" id="lyric-next" lang="bn"></div>
+    </div>
 
-      <div class="footer-wrap">
-        <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
-        <div class="credit">হাদিস মোশন স্টুডিও · islamic-reel-pl</div>
-      </div>
+    <div class="footer-wrap">
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <div class="credit">হাদিস মোশন স্টুডিও · islamic-reel-pl</div>
     </div>
   </div>
 </div>
@@ -485,6 +568,11 @@ const arabicEl = document.getElementById('arabic-text');
 const subEl = document.getElementById('subtitle-line');
 const progFill = document.getElementById('progress-fill');
 
+const hudEl = document.querySelector('.hud');
+const lyricPrevEl = document.getElementById('lyric-prev');
+const lyricNextEl = document.getElementById('lyric-next');
+const LAYOUT_CYCLE = ['center_hero', 'top_drop', 'focus_stack', 'split_cascade'];
+
 let activeBeatIdx = -1;
 let wordSpans = [];
 
@@ -608,10 +696,14 @@ window.__setTime = (t) => {{
     sceneA.style.opacity = '0';
   }}
 
-  // Rebuild DOM subtitle words & Arabic only when beat changes
+  // Rebuild DOM subtitle words, 3D choreography layout & lyric context only when beat changes
   if (idx !== activeBeatIdx) {{
     activeBeatIdx = idx;
+    const layoutMode = LAYOUT_CYCLE[idx % LAYOUT_CYCLE.length];
+    hudEl.setAttribute('data-layout', layoutMode);
     arabicEl.textContent = beat.arabic || '';
+    lyricPrevEl.textContent = idx > 0 ? (BEATS[idx - 1].caption_bn || '').slice(0, 52) : '';
+    lyricNextEl.textContent = idx < BEATS.length - 1 ? (BEATS[idx + 1].caption_bn || '').slice(0, 52) : '';
     if (beat.pill) {{
       pillEl.textContent = beat.pill;
       pillEl.style.display = 'inline-flex';
@@ -619,21 +711,30 @@ window.__setTime = (t) => {{
       pillEl.style.display = 'none';
     }}
     subEl.innerHTML = '';
-    wordSpans = (beat.word_timings || []).map(wt => {{
+    wordSpans = (beat.word_timings || []).map((wt, wi) => {{
       const s = document.createElement('span');
       s.className = 'word';
       s.textContent = wt.word;
+      if (layoutMode === 'split_cascade') {{
+        const shift = wi % 2 === 0 ? -4 : 4;
+        s.dataset.baseShift = String(shift);
+      }} else {{
+        s.dataset.baseShift = '0';
+      }}
       subEl.appendChild(s);
       return {{ el: s, start_ms: wt.start_ms, end_ms: wt.end_ms }};
     }});
   }}
 
-  // Smooth enter/exit easing for HUD elements
-  const fadeIn = easeOutCubic(localT / 0.42);
+  // Smooth 3D spring enter/exit + subtle floating parallax drift across each beat
+  const fadeIn = easeOutCubic(localT / 0.38);
   const timeLeft = beat.end_sec - clamped;
   const fadeOut = idx === BEATS.length - 1 ? 1 : easeOutCubic(timeLeft / 0.28);
   const alpha = Math.min(fadeIn, fadeOut);
-  const liftY = (1 - fadeIn) * 26;
+  const liftY = (1 - fadeIn) * 34;
+  const tiltX = (1 - fadeIn) * 16 + Math.sin(clamped * 1.1) * 1.8;
+  const tiltY = Math.cos(clamped * 0.85) * 2.2;
+  const blurIn = (1 - fadeIn) * 7.0;
 
   // Medallion animation (rotating sacred geometry + floating animated 3D gold SVG icon)
   iconHolder.innerHTML = renderIconSvg(beat.icon, clamped, localT);
@@ -647,22 +748,33 @@ window.__setTime = (t) => {{
   ornament.style.opacity = (alpha * 0.82).toFixed(3);
 
   arabicEl.style.opacity = alpha.toFixed(3);
-  arabicEl.style.transform = `translate3d(0, ${{liftY.toFixed(1)}}px, 0)`;
+  arabicEl.style.transform = `perspective(900px) translate3d(0, ${{(liftY * 0.85).toFixed(1)}}px, 0) rotateX(${{(tiltX * 0.45).toFixed(2)}}deg)`;
 
-  subEl.style.opacity = Math.min(1, alpha * 1.1).toFixed(3);
+  subEl.style.opacity = Math.min(1, alpha * 1.15).toFixed(3);
+  subEl.style.filter = blurIn > 0.2 ? `blur(${{blurIn.toFixed(2)}}px)` : 'none';
+  subEl.style.transform = `perspective(1000px) translate3d(0, ${{liftY.toFixed(1)}}px, 0) rotateX(${{tiltX.toFixed(2)}}deg) rotateY(${{tiltY.toFixed(2)}}deg)`;
+  lyricPrevEl.style.opacity = (alpha * 0.85).toFixed(3);
+  lyricNextEl.style.opacity = (alpha * 0.85).toFixed(3);
 
-  // Word-by-word synced golden highlight driven strictly by true WAV chunk timings!
+  // Word-by-word 3D spring kinetic highlight (Apple Music / Cinema Lyric feel!)
   const nowMs = clamped * 1000;
   for (const w of wordSpans) {{
-    if (nowMs >= w.start_ms && nowMs <= w.end_ms + 80) {{
+    const shiftX = Number(w.el.dataset.baseShift || '0');
+    if (nowMs >= w.start_ms && nowMs <= w.end_ms + 90) {{
+      const wp = Math.min(1, Math.max(0, (nowMs - w.start_ms) / 140));
+      const pop = 1.0 + 0.16 * easeOutCubic(wp);
+      const lift = -8.0 * easeOutCubic(wp);
       w.el.className = 'word active';
-      w.el.style.transform = 'scale(1.06) translateY(-2px)';
+      w.el.style.transform = `translate3d(${{(shiftX * 0.3).toFixed(1)}}px, ${{lift.toFixed(1)}}px, 28px) scale(${{pop.toFixed(3)}})`;
+      w.el.style.opacity = '1';
     }} else if (nowMs > w.end_ms) {{
       w.el.className = 'word spoken';
-      w.el.style.transform = 'scale(1)';
+      w.el.style.transform = `translate3d(${{(shiftX * 0.15).toFixed(1)}}px, 0, 8px) scale(1)`;
+      w.el.style.opacity = '0.96';
     }} else {{
       w.el.className = 'word';
-      w.el.style.transform = 'scale(1)';
+      w.el.style.transform = `translate3d(${{shiftX.toFixed(1)}}px, 5px, -14px) scale(0.96)`;
+      w.el.style.opacity = '0.62';
     }}
   }}
 

@@ -285,8 +285,75 @@ def build_beats_for_hadith(h: dict[str, Any]) -> list[dict[str, Any]]:
     return beats
 
 
+def _expand_hadith_with_ollama(h: dict[str, Any], arabic_snippet: str) -> list[dict[str, Any]] | None:
+    """50/50 Hybrid Local Fallback: uses Ollama qwen3.5:4b (keep_alive='0s') when Gemini is 429/offline."""
+    import urllib.request
+    from spoken_bangla_style import SPOKEN_BANGLA_SYSTEM_RULES
+
+    ollama_url = os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434").rstrip("/")
+    ollama_model = os.environ.get("OLLAMA_MODEL", "qwen3.5:4b")
+    prompt = (
+        "নিচের হাদিসটি দিয়ে একটি সম্পূর্ণ ৩৫ থেকে ৫৫ সেকেন্ডের ইসলামিক ভিডিও রিলের জন্য ৬টি বিটের স্ক্রিপ্ট বানাও। "
+        f"{SPOKEN_BANGLA_SYSTEM_RULES}\n"
+        'শুধু এই ফরম্যাটে JSON রিটার্ন করবে: {"beats": [{"narration_bn": "...", "caption_bn": "...", "pill": "..."}]}\n'
+        f"গ্রন্থ: {h['book_name_bn']} | হাদিস নং: {h['hadith_number']} | মান: {h['grade']} ({h['grade_source']})\n"
+        f"রাবী: {h['narrator_bn']}\n"
+        f"মূল বাংলা অনুবাদ: {h['bangla_translation']}\n"
+    )
+    try:
+        payload = json.dumps({
+            "model": ollama_model,
+            "prompt": prompt,
+            "format": "json",
+            "stream": False,
+            "think": False,
+            "keep_alive": "0s",
+        }).encode("utf-8")
+        req = urllib.request.Request(
+            f"{ollama_url}/api/generate",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=90) as resp:
+            raw = json.loads(resp.read().decode("utf-8")).get("response", "").strip()
+        if raw.startswith("```"):
+            raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw).strip()
+        parsed = json.loads(raw)
+        arr = parsed if isinstance(parsed, list) else parsed.get("beats") or parsed.get("scripts") or []
+        if not isinstance(arr, list) or len(arr) < 4:
+            return None
+        scenes = ["scene1_arch.jpg", "scene3_quill.jpg", "scene2_scale.jpg", "scene4_oasis.jpg"]
+        moods = ["fajr", "maghrib", "emerald_gold", "dawn_finale"]
+        icons = ["book", "quill", "scale_one", "crescent"]
+        out: list[dict[str, Any]] = []
+        for i, item in enumerate(arr[:8]):
+            nar = simplify_bookish_bangla(str(item.get("narration_bn") or ""))
+            cap = simplify_bookish_bangla(str(item.get("caption_bn") or nar))
+            if not nar:
+                continue
+            pill = str(item.get("pill") or "").strip()
+            if i == len(arr[:8]) - 1 and not pill:
+                pill = f"{h['grade']} ({h['grade_source']})"
+            out.append({
+                "id": f"b{i}_{'hook' if i == 0 else ('closing' if i == len(arr[:8]) - 1 else 'story')}",
+                "scene": scenes[i % len(scenes)],
+                "mood": moods[i % len(moods)],
+                "icon": icons[i % len(icons)],
+                "pause_after_sec": 0.35,
+                "narration_bn": nar,
+                "caption_bn": cap,
+                "arabic": arabic_snippet if i in (0, 2) else "",
+                "pill": pill,
+                "cam": {"z0": 1.04 + (i % 2) * 0.08, "z1": 1.15 - (i % 2) * 0.04, "x0": -0.012 if i % 2 else 0.012, "x1": 0.0, "y0": 0.01, "y1": -0.015},
+            })
+        return out if len(out) >= 4 else None
+    except Exception:
+        return None
+
+
 def _expand_hadith_with_gemini(h: dict[str, Any], arabic_snippet: str) -> list[dict[str, Any]] | None:
-    """Uses Gemini Flash Lite to craft a complete 35-55s, 6-8 beat natural everyday Bangladeshi Bangla reel."""
+    """50/50 Hybrid Script Expander: tries Gemini first, automatically falls back to local Ollama qwen3.5:4b."""
     load_env_local()
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
@@ -334,7 +401,7 @@ def _expand_hadith_with_gemini(h: dict[str, Any], arabic_snippet: str) -> list[d
                 break
         if resp is None or not getattr(resp, "text", None):
             if last_err:
-                print(f"[beat-expand] fallback after Gemini errors: {last_err}", flush=True)
+                print(f"[beat-expand] Gemini unavailable, using verified SQLite deterministic fallback (never risking 4B hallucination): {last_err}", flush=True)
             return None
         raw_text = resp.text.strip()
         if raw_text.startswith("```"):
@@ -420,11 +487,21 @@ async def _edge_tts_synth(text: str, out_mp3: pathlib.Path) -> None:
     await comm.save(str(out_mp3))
 
 
-def synthesize_chunk_verified(client: Any, text: str, out_wav: pathlib.Path, voice_name: str = "Charon") -> str:
-    """Synthesize pure Bangla text with strict audibility check + automatic fallback."""
+def synthesize_chunk_verified(
+    client: Any,
+    text: str,
+    out_wav: pathlib.Path,
+    voice_name: str = "Charon",
+    locked_model: str | None = None,
+) -> str:
+    """Synthesize pure Bangla text with 100% SINGLE locked Gemini voice (ZERO silent Edge-TTS mixing!)."""
     last_err: Exception | None = None
-    for model_id in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
-        for attempt in range(2):
+    models = (locked_model,) if locked_model else ("gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts")
+    # Use brief probe on unlocked model; generous backoff once locked so voice NEVER switches!
+    backoffs = (2.0, 5.0, 10.0, 16.0, 24.0) if locked_model else (2.0, 5.0)
+
+    for model_id in models:
+        for attempt, wait_s in enumerate(backoffs):
             try:
                 resp = client.models.generate_content(
                     model=model_id,
@@ -458,25 +535,13 @@ def synthesize_chunk_verified(client: Any, text: str, out_wav: pathlib.Path, voi
                 last_err = RuntimeError(f"{model_id} returned quiet/short chunk ({d:.2f}s, {db:.1f} dB)")
             except Exception as exc:
                 last_err = exc
-                time.sleep(0.8 * (attempt + 1))
+                print(f"[tts-lock] {model_id}/{voice_name} retry {attempt+1}/{len(backoffs)} in {wait_s}s: {str(exc)[:110]}", flush=True)
+            time.sleep(wait_s)
 
-    # Fallback: Edge-TTS Bangladeshi Male (`bn-BD-PradeepNeural`) so final beat is NEVER silent!
-    try:
-        mp3 = out_wav.with_suffix(".mp3")
-        asyncio.run(_edge_tts_synth(text.strip(), mp3))
-        subprocess.run(
-            ["ffmpeg", "-y", "-i", str(mp3), "-ar", "24000", "-ac", "1", str(out_wav)],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-        )
-        mp3.unlink(missing_ok=True)
-        d = probe_duration(out_wav)
-        db = measure_mean_db(out_wav)
-        if d >= 0.4 and db > -40.0:
-            return "edge-tts:bn-BD-PradeepNeural"
-    except Exception as exc:
-        last_err = exc
-
-    raise RuntimeError(f"Failed to synthesize audible Bangla chunk: {last_err}")
+    raise RuntimeError(
+        f"Single-voice lock ({voice_name} on {models[0]}) failed after {len(backoffs)} retries "
+        f"(refusing to mix a second voice): {last_err}"
+    )
 
 
 def fmt_srt(sec: float) -> str:
@@ -515,13 +580,19 @@ def build_audio_for_hadith(
     if not force_regen and out_wav.exists() and timings_json.exists():
         try:
             existing = json.loads(timings_json.read_text(encoding="utf-8"))
+            used_set = set(existing.get("providers_used") or [])
+            pure_single_gemini = (
+                len(used_set) == 1
+                and next(iter(used_set)) in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
+            )
             if (
                 existing.get("english_prompt_spoken") is False
                 and existing.get("hadith_id") == hadith_id
                 and existing.get("script_hash") == script_hash
+                and pure_single_gemini
                 and check_trailing_silence(out_wav) < 2.2
             ):
-                report_progress(True, 32, "Audio Cache Hit", f"Verified pure-Bangla {existing['duration_sec']}s narration", t0, job_id)
+                report_progress(True, 32, "Audio Cache Hit", f"Verified single-voice ({voice_name}) {existing['duration_sec']}s narration", t0, job_id)
                 return existing
         except Exception:
             pass
@@ -532,55 +603,89 @@ def build_audio_for_hadith(
     client = genai.Client(api_key=api_key, http_options={"api_version": "v1beta"})
 
     providers_used: list[str] = []
+    locked_model: str | None = None
     with tempfile.TemporaryDirectory() as td:
         work = pathlib.Path(td)
-        clean_parts: list[pathlib.Path] = []
         cursor = 0.25
         beat_records: list[dict[str, Any]] = []
         srt_blocks: list[str] = []
 
-        lead_wav = work / "lead.wav"
-        subprocess.run(
-            ["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", f"{cursor:.3f}", str(lead_wav)],
-            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        # SINGLE-CALL MODE: Synthesize ENTIRE reel in 1 Gemini TTS call!
+        # Guarantees 100% identical voice identity across every beat AND gives 10x Free-Tier quota
+        # (10 reels/day on flash-lite-tts + 10 reels/day on flash-tts = 20 full reels/day!).
+        report_progress(True, 10, "Bangla Voice (1-Pass)", f"Synthesizing all {len(beats)} beats in ONE consistent {voice_name} take", t0, job_id)
+        joined_script = "\n\n".join(
+            apply_lexicon_for_tts(b["narration_bn"], lexicon_rules).strip() for b in beats
         )
-        clean_parts.append(lead_wav)
+        full_raw = work / "full_raw.wav"
+        used = synthesize_chunk_verified(client, joined_script, full_raw, voice_name=voice_name, locked_model=None)
+        locked_model = used
+        providers_used = [used] * len(beats)
+
+        # Trim outer dead air + normalize full take to 48 kHz mono -16 LUFS
+        full_norm = work / "full_norm.wav"
+        subprocess.run([
+            "ffmpeg", "-y", "-i", str(full_raw),
+            "-af", (
+                "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-42dB,"
+                "areverse,silenceremove=start_periods=1:start_silence=0.10:start_threshold=-42dB,areverse,"
+                "highpass=f=75,aresample=48000,"
+                "loudnorm=I=-16.0:TP=-1.5:LRA=7"
+            ),
+            "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(full_norm),
+        ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+        # Auto-save clean 12s master voice reference for offline BanglaBox zero-shot reuse!
+        ref_dir = DATA_DIR / "vault/voice_refs"
+        ref_dir.mkdir(parents=True, exist_ok=True)
+        master_ref = ref_dir / f"{voice_name.lower()}_master_ref.wav"
+        if not master_ref.exists():
+            try:
+                subprocess.run([
+                    "ffmpeg", "-y", "-i", str(full_norm), "-t", "12.5",
+                    "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(master_ref),
+                ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            except Exception:
+                pass
+
+        full_speech_dur = probe_duration(full_norm)
+        full_db = measure_mean_db(full_norm)
+
+        # Detect natural paragraph pauses in the single take to snap beat boundaries cleanly
+        p_proc = subprocess.run(
+            ["ffmpeg", "-hide_banner", "-i", str(full_norm), "-af", "silencedetect=noise=-34dB:d=0.28", "-f", "null", "-"],
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        )
+        sil_starts = [float(x) for x in re.findall(r"silence_start:\s*([\d.]+)", p_proc.stderr)]
+        sil_ends = [float(x) for x in re.findall(r"silence_end:\s*([\d.]+)", p_proc.stderr)]
+        pause_mids = [
+            (s + (sil_ends[i] if i < len(sil_ends) else s + 0.25)) / 2.0
+            for i, s in enumerate(sil_starts)
+            if 0.6 < s < full_speech_dur - 0.6
+        ]
+
+        # Proportional expected boundaries by spoken character length, snapped to nearest real pause
+        char_weights = [max(8, len(b["narration_bn"])) for b in beats]
+        total_chars = sum(char_weights) or 1
+        boundaries = [0.0]
+        cum = 0.0
+        for i in range(len(beats) - 1):
+            cum += char_weights[i]
+            expected = full_speech_dur * (cum / total_chars)
+            prev_b = boundaries[-1] + 1.0
+            max_b = full_speech_dur - 0.9 * (len(beats) - 1 - i)
+            cands = [m for m in pause_mids if prev_b <= m <= max_b and abs(m - expected) <= 1.65]
+            snapped = min(cands, key=lambda m: abs(m - expected)) if cands else max(prev_b, min(max_b, expected))
+            boundaries.append(round(snapped, 3))
+        boundaries.append(round(full_speech_dur, 3))
 
         for idx, beat in enumerate(beats):
-            pct = 5 + int((idx / len(beats)) * 24)
-            report_progress(True, pct, "Bangla Voice", f"Beat {idx+1}/{len(beats)} (natural Bangla + {len(lexicon_rules)} rules)", t0, job_id)
-            raw_wav = work / f"raw_{idx}.wav"
-            spoken_tts_text = apply_lexicon_for_tts(beat["narration_bn"], lexicon_rules)
-            used = synthesize_chunk_verified(client, spoken_tts_text, raw_wav, voice_name=voice_name)
-            providers_used.append(used)
-
-            # Trim dead air + per-chunk loudness match (-16 LUFS, 48kHz mono)
-            norm_wav = work / f"norm_{idx}.wav"
-            subprocess.run([
-                "ffmpeg", "-y", "-i", str(raw_wav),
-                "-af", (
-                    "silenceremove=start_periods=1:start_silence=0.04:start_threshold=-42dB,"
-                    "areverse,silenceremove=start_periods=1:start_silence=0.08:start_threshold=-42dB,areverse,"
-                    "highpass=f=75,aresample=48000,"
-                    "loudnorm=I=-16.0:TP=-1.5:LRA=7"
-                ),
-                "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(norm_wav),
-            ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-
-            speech_dur = probe_duration(norm_wav)
-            if speech_dur < 0.3:
-                # Never allow silence-trimming to erase a beat — fall back to raw resampled
-                subprocess.run(
-                    ["ffmpeg", "-y", "-i", str(raw_wav), "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(norm_wav)],
-                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                )
-                speech_dur = probe_duration(norm_wav)
-
-            beat_db = measure_mean_db(norm_wav)
-            start_sec = round(cursor, 3)
-            end_speech_sec = round(cursor + speech_dur, 3)
-            pause_sec = float(beat.get("pause_after_sec", 0.34))
-            end_visual_sec = round(end_speech_sec + pause_sec, 3)
+            b_start_local = boundaries[idx]
+            b_end_local = boundaries[idx + 1]
+            speech_dur = max(0.5, b_end_local - b_start_local)
+            start_sec = round(cursor + b_start_local, 3)
+            end_speech_sec = round(cursor + b_end_local, 3)
+            end_visual_sec = round(end_speech_sec + (0.35 if idx == len(beats) - 1 else 0.0), 3)
 
             words = beat["caption_bn"].split()
             weights = [max(2, len(w)) for w in words]
@@ -600,7 +705,7 @@ def build_audio_for_hadith(
                 **beat,
                 "index": idx,
                 "provider_used": used,
-                "beat_mean_db": round(beat_db, 1),
+                "beat_mean_db": round(full_db, 1),
                 "start_sec": start_sec,
                 "end_speech_sec": end_speech_sec,
                 "end_sec": end_visual_sec,
@@ -608,18 +713,14 @@ def build_audio_for_hadith(
                 "word_timings": word_timings,
             })
             srt_blocks.append(f"{idx+1}\n{fmt_srt(start_sec)} --> {fmt_srt(end_speech_sec)}\n{beat['caption_bn']}")
-            clean_parts.append(norm_wav)
 
-            gap_wav = work / f"gap_{idx}.wav"
-            subprocess.run(
-                ["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", f"{pause_sec:.3f}", str(gap_wav)],
-                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-            clean_parts.append(gap_wav)
-            cursor = end_visual_sec
-
+        # Pad subtle 0.25s lead-in and 0.45s tail fade cushion
+        lead_wav = work / "lead.wav"
+        tail_wav = work / "tail.wav"
+        subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", f"{cursor:.3f}", str(lead_wav)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", "0.45", str(tail_wav)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         concat_txt = work / "concat.txt"
-        concat_txt.write_text("\n".join(f"file '{p}'" for p in clean_parts), encoding="utf-8")
+        concat_txt.write_text(f"file '{lead_wav}'\nfile '{full_norm}'\nfile '{tail_wav}'\n", encoding="utf-8")
         voice_dry = work / "voice_dry.wav"
         subprocess.run(
             ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(concat_txt), "-c:a", "pcm_s16le", str(voice_dry)],

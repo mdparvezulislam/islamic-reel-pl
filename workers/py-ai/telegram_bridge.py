@@ -18,6 +18,7 @@ import hashlib
 import json
 import os
 import pathlib
+import re
 import shutil
 import sqlite3
 import subprocess
@@ -257,9 +258,10 @@ def send_telegram_message(
 
 
 def _compress_for_telegram(mp4_path: pathlib.Path) -> pathlib.Path:
-    """Produces a crisp temporary H.264 copy guaranteed < 45 MB for Telegram Bot API."""
+    """Produces a crisp unique temporary H.264 copy guaranteed < 14 MB for Telegram Bot API."""
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
-    tmp = CACHE_DIR / f"tg_tmp_{mp4_path.stem}.mp4"
+    safe_tag = re.sub(r"[^A-Za-z0-9_-]+", "_", mp4_path.parent.name)[:40] if "re" in globals() else mp4_path.parent.name
+    tmp = CACHE_DIR / f"tg_tmp_{safe_tag}_{os.getpid()}.mp4"
     # Probe duration to target ~38 MB max
     try:
         dur = float(
@@ -270,14 +272,14 @@ def _compress_for_telegram(mp4_path: pathlib.Path) -> pathlib.Path:
         )
     except Exception:
         dur = 50.0
-    target_bits = 14 * 1024 * 1024 * 8
-    video_bps = max(900_000, min(2_400_000, int((target_bits / max(10.0, dur)) - 128_000)))
+    target_bits = 10 * 1024 * 1024 * 8
+    video_bps = max(850_000, min(1_800_000, int((target_bits / max(10.0, dur)) - 96_000)))
     cmd = [
         "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
         "-i", str(mp4_path),
         "-c:v", "h264_videotoolbox", "-b:v", str(video_bps),
         "-pix_fmt", "yuv420p", "-movflags", "+faststart",
-        "-c:a", "aac", "-b:a", "128k",
+        "-c:a", "aac", "-b:a", "96k",
         str(tmp),
     ]
     subprocess.run(cmd, check=True)
@@ -305,20 +307,26 @@ def send_telegram_video(
             send_path = _compress_for_telegram(mp4_path)
             temp_created = True
 
-        with send_path.open("rb") as fh:
-            with httpx.Client(timeout=240.0) as client:
-                r = client.post(
-                    f"https://api.telegram.org/bot{tok}/sendVideo",
-                    data={
-                        "chat_id": cid,
-                        "caption": caption[:1000],
-                        "supports_streaming": "true",
-                        "width": "1080",
-                        "height": "1920",
-                    },
-                    files={"video": (mp4_path.name, fh, "video/mp4")},
-                )
-        data = r.json()
+        sent_bytes = send_path.stat().st_size
+        # Use curl HTTP/1.1 multipart for rock-solid large video uploads (avoids httpx Content-Length drop)
+        proc = subprocess.run(
+            [
+                "curl", "-sS", "--http1.1", "--max-time", "300", "--retry", "2",
+                "-F", f"chat_id={cid}",
+                "-F", f"caption={caption[:1000]}",
+                "-F", "supports_streaming=true",
+                "-F", "width=1080",
+                "-F", "height=1920",
+                "-F", f"video=@{send_path};type=video/mp4",
+                f"https://api.telegram.org/bot{tok}/sendVideo",
+            ],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        if proc.returncode != 0:
+            return {"ok": False, "error": _safe_error(proc.stderr.strip() or f"curl exit {proc.returncode}", tok)}
+        data = json.loads(proc.stdout)
         if not data.get("ok"):
             return {"ok": False, "error": _safe_error(str(data.get("description") or "sendVideo failed"), tok)}
         res = data.get("result") or {}
@@ -326,7 +334,7 @@ def send_telegram_video(
             "ok": True,
             "message_id": res.get("message_id"),
             "chat_id": cid,
-            "sent_bytes": send_path.stat().st_size,
+            "sent_bytes": sent_bytes,
             "compressed_for_tg": temp_created,
         }
     except Exception as exc:
@@ -429,18 +437,34 @@ def send_export_bundle_to_telegram(job_id: str, chat_id: str | None = None) -> d
         conn.close()
         if row:
             h = dict(row)
-            spoken = str(h.get("spoken_script_bn") or "").strip()
-            body = spoken if spoken else str(h.get("bangla_translation") or "")[:360]
+            bt_path = exp_dir / "beat_timings.json"
+            viral_hook = ""
+            if bt_path.exists():
+                try:
+                    bt_data = json.loads(bt_path.read_text(encoding="utf-8"))
+                    bl = bt_data.get("beats") or []
+                    if bl and isinstance(bl[0], dict):
+                        viral_hook = str(bl[0].get("caption_bn") or bl[0].get("narration_bn") or "").strip()
+                except Exception:
+                    pass
+            if not viral_hook:
+                ch = str(h.get("chapter_bn") or "").strip()
+                viral_hook = f"{ch} — হাদিস নং {h['hadith_number']}" if ch else f"জীবন বদলে দেওয়ার মতো হাদিস · নং {h['hadith_number']}"
+            viral_hook = viral_hook[:95].strip().rstrip("।")
             caption_bn = (
-                f"✨ {h['book_name_bn']} · হাদিস {h['hadith_number']}\n"
-                f"মান: {h['grade']} ({h['grade_source']})\n\n"
-                f"{body[:520]}\n\n"
-                f"#Hadith #BanglaHadith #IslamicReels #RiyadusSaleheen"
+                f"✨ {viral_hook}\n\n"
+                f"📌 সম্পূর্ণ হাদিস (আরবি, বাংলা ও সূত্র) নিচের মেসেজে/কমেন্টে দেওয়া আছে 👇\n"
+                f"#Hadith #BanglaHadith #IslamicReels #Shorts"
             )
+            narrator_line = f"রাবী: {h.get('narrator_bn', '').strip()}\n" if str(h.get("narrator_bn") or "").strip() else ""
+            chapter_line = f"অধ্যায়: {h.get('chapter_bn', '').strip()}\n" if str(h.get("chapter_bn") or "").strip() else ""
             first_comment = (
-                f"📝 First Comment (Verbatim Arabic + Source):\n\n"
-                f"{h['arabic_text']}\n\n"
-                f"সূত্র: {h['book_name_bn']}, হাদিস {h['hadith_number']} · {h['grade']} ({h['grade_source']})"
+                f"📖 সম্পূর্ণ হাদিস ও সূত্র (First Comment-এ পেস্ট করুন)\n"
+                f"গ্রন্থ: {h['book_name_bn']} · হাদিস নং: {h['hadith_number']}\n"
+                f"{chapter_line}{narrator_line}"
+                f"মান: {h['grade']} ({h['grade_source']})\n\n"
+                f"আরবি (মূল):\n{h['arabic_text']}\n\n"
+                f"বাংলা অনুবাদ:\n{h['bangla_translation']}"
             )
     except Exception:
         pass

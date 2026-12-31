@@ -44,14 +44,45 @@ BOOKISH_REPLACEMENTS: list[tuple[str, str]] = [
     ("মহামান্বিত প্রভু", "আল্লাহ তাআলা"),
     ("প্রারম্ভে", "শুরুতে"),
     ("ক্ষমা প্রার্থনা", "মাফ চাওয়া"),
+    ("ইহা", "এটা"),
+    ("তাহা", "তা"),
+    ("যাহা", "যা"),
+    ("উহা", "ওটা"),
+    ("করিয়া", "করে"),
+    ("বলিয়া", "বলে"),
+    ("যাইয়া", "গিয়ে"),
+    ("হইয়া", "হয়ে"),
+    ("ততক্ষন", "ততক্ষণ"),
+    ("যতক্ষন", "যতক্ষণ"),
+    ("ক্ষন", "ক্ষণ"),
+    ("নামায", "নামাজ"),
+    ("ওযু", "অজু"),
+    ("অযু", "অজু"),
+    ("রোযা", "রোজা"),
+    ("যাকাত", "জাকাত"),
+    ("হুযুর", "হুজুর"),
+    ("মজলিস", "মজলিস"),
+    ("কোরআন", "কুরআন"),
+    ("জামা’আত", "জামাত"),
+    ("জামা'আত", "জামাত"),
+    ("দো’আ", "দোয়া"),
+    ("দো'আ", "দোয়া"),
+    ("রাদ্বিয়াল্লাহু", "রাদিয়াল্লাহু"),
+    ("রাদিয়াল্লাহ", "রাদিয়াল্লাহু"),
+    ("সাল্লাল্লাহ", "সাল্লাল্লাহু"),
+    ("ওয়াসাল্লাম", "ওয়াসাল্লাম"),
 ]
 
 
 def simplify_bookish_bangla(text: str) -> str:
-    """Light deterministic cleanup for fallback scripts when LLM isn't invoked."""
+    """Deterministic cleanup & standard Bangla spelling normalization for SPOKEN narration only.
+    Never modifies verbatim SQLite `arabic_text` or `bangla_translation`.
+    """
     out = text.strip()
     for src, dst in BOOKISH_REPLACEMENTS:
         out = out.replace(src, dst)
+    # Normalize Bengali nukta/ya forms (য+় -> য়, ড+় -> ড়, ঢ+় -> ঢ়)
+    out = out.replace("\u09af\u09bc", "\u09df").replace("\u09a1\u09bc", "\u09dc").replace("\u09a2\u09bc", "\u09dd")
     return " ".join(out.split())
 
 
