@@ -737,8 +737,8 @@ def cmd_models_status() -> dict:
 
     whisper_dir = DATA_DIR / "library/models/whisper-bn"
     whisper_size = dir_size_bytes(whisper_dir)
-    banglabox_dir = DATA_DIR / "library/models/banglabox"
-    banglabox_size = dir_size_bytes(banglabox_dir)
+    indicf5_dir = DATA_DIR / "library/models/indicf5"
+    indicf5_size = dir_size_bytes(indicf5_dir)
 
     models = [
         {
@@ -772,17 +772,17 @@ def cmd_models_status() -> dict:
             "path_hint": str(whisper_dir),
         },
         {
-            "id": "EMTIAZZ/banglabox-bangladeshi-bangla-tts",
-            "display_name": "BanglaBox TTS (Zero-Shot Local Cloning)",
-            "purpose": "0.5% CER Bangladeshi Bangla offline TTS & voice cloning (isolated venv, 0 MB idle RAM)",
+            "id": "Aditya02/IndicF5",
+            "display_name": "IndicF5 TTS (ref_text Charon Clone)",
+            "purpose": "MIT ref_audio+ref_text aligned Bengali cloning on M1 MPS GPU (zero খ→ক/ঢ→ধ bugs, 0 MB idle RAM)",
             "runtime": "optional-plugin",
-            "license": "MIT (public)",
+            "license": "MIT",
             "commercial_ok": True,
-            "installed": (banglabox_dir / "pretrained_models/t3_cfg.safetensors").exists(),
+            "installed": (indicf5_dir / "model.safetensors").exists(),
             "loaded_in_ram": False,
-            "size_bytes": banglabox_size or 3_200_000_000,
-            "sha256": "installed" if (banglabox_dir / "pretrained_models/t3_cfg.safetensors").exists() else "downloading",
-            "path_hint": str(banglabox_dir),
+            "size_bytes": indicf5_size or 1_402_790_000,
+            "sha256": "installed" if (indicf5_dir / "model.safetensors").exists() else "not-installed",
+            "path_hint": str(indicf5_dir),
         },
     ]
     return {"ok": True, "ollama_running": len(tags) > 0, "models": models}
@@ -1833,23 +1833,28 @@ def main() -> None:
         import telegram_bridge
         out = telegram_bridge.send_export_bundle_to_telegram(args.job_id)
     elif args.cmd == "voices-local":
-        import banglabox_adapter
+        import indicf5_adapter
         conn = connect_db()
         row = conn.execute("SELECT config_json FROM voice_profiles WHERE profile_id='default' LIMIT 1").fetchone()
         conn.close()
         cfg = json.loads(row[0]) if row and row[0] else {}
+        eng_pref = str(cfg.get("engine_preference") or "auto").lower()
+        if eng_pref == "banglabox":
+            eng_pref = "indicf5"
         out = {
-            **banglabox_adapter.status(),
-            "engine_preference": str(cfg.get("engine_preference") or "auto"),
-            "local_voice_id": str(cfg.get("local_voice_id") or "builtin:ref_male.wav"),
+            **indicf5_adapter.status(),
+            "engine_preference": eng_pref,
+            "local_voice_id": str(cfg.get("local_voice_id") or "vault:charon_master_ref_clean.wav"),
         }
     elif args.cmd == "voices-select":
         conn = connect_db()
         row = conn.execute("SELECT config_json FROM voice_profiles WHERE profile_id='default' LIMIT 1").fetchone()
         cfg = json.loads(row[0]) if row and row[0] else {"schema_version": "1.0.0", "profile_id": "default"}
         eng = args.engine.strip().lower()
-        if eng not in ("auto", "banglabox", "gemini"):
-            raise ValueError("engine must be auto, banglabox, or gemini")
+        if eng == "banglabox":
+            eng = "indicf5"
+        if eng not in ("auto", "indicf5", "gemini"):
+            raise ValueError("engine must be auto, indicf5, or gemini")
         cfg["engine_preference"] = eng
         if args.voice_id.strip():
             cfg["local_voice_id"] = args.voice_id.strip()
@@ -1867,11 +1872,11 @@ def main() -> None:
         conn.close()
         out = {"ok": True, "engine_preference": eng, "local_voice_id": cfg.get("local_voice_id", "")}
     elif args.cmd == "voices-preview":
-        import banglabox_adapter
-        out = banglabox_adapter.preview_voice(args.voice_id)
+        import indicf5_adapter
+        out = indicf5_adapter.preview_voice(args.voice_id)
     elif args.cmd == "voices-upload":
-        import banglabox_adapter
-        out = banglabox_adapter.save_custom_voice(args.filename, args.data_b64)
+        import indicf5_adapter
+        out = indicf5_adapter.save_custom_voice(args.filename, args.data_b64)
     elif args.cmd == "gemini-keys-list":
         import gemini_pool
         out = gemini_pool.list_redacted()

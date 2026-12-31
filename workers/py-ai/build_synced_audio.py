@@ -569,6 +569,28 @@ async def _edge_tts_synth(text: str, out_mp3: pathlib.Path) -> None:
     await comm.save(str(out_mp3))
 
 
+COOLDOWN_FILE = CACHE_DIR / "tts_cooldown.json"
+
+
+def _load_cooldowns() -> dict[str, float]:
+    try:
+        if COOLDOWN_FILE.exists():
+            return {k: float(v) for k, v in json.loads(COOLDOWN_FILE.read_text(encoding="utf-8")).items()}
+    except Exception:
+        pass
+    return {}
+
+
+def _mark_cooldown(key_label: str, seconds: float) -> None:
+    try:
+        cur = _load_cooldowns()
+        cur[key_label] = time.time() + seconds
+        COOLDOWN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        COOLDOWN_FILE.write_text(json.dumps(cur), encoding="utf-8")
+    except Exception:
+        pass
+
+
 def synthesize_chunk_verified(
     client: Any,
     text: str,
@@ -576,67 +598,29 @@ def synthesize_chunk_verified(
     voice_name: str = "Charon",
     locked_model: str | None = None,
 ) -> str:
-    """Synthesize pure Bangla text with 100% SINGLE locked Tier-1 Gemini Flash TTS voice (`gemini-3.8-flash-tts` primary!)."""
+    """Synthesize pure Bangla text via verified `generate_content` (single locked voice, fast real errors)."""
     last_err: Exception | None = None
-    # Restored Tier-1 primary warm Alim model (`gemini-3.8-flash-tts`) ahead of lite-tts!
     models = (locked_model,) if locked_model else ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
-    # Short crisp retry per key/model so rotation moves swiftly across healthy keys!
     backoffs = (1.5, 3.0)
-    style_prompt = (
-        "Match the exact calm, warm, mature Bangladeshi male Islamic scholar (Alim) delivery of our reference reel: "
-        "speak at a STEADY, UNHURRIED, natural conversational pace around 125 to 132 words per minute throughout the entire narration. "
-        "NEVER speed up, NEVER rush long sentences, NEVER slow down abruptly, keep gentle reflective pauses between paragraphs, "
-        "warm sincere human emotion, crystal clear standard Bangladeshi Bangla pronunciation."
-    )
 
     for model_id in models:
         for attempt, wait_s in enumerate(backoffs):
             try:
-                data: bytes | None = None
-                mime = ""
-                # Prefer official Interactions API with separated `speech_metadata` style annotation
-                try:
-                    inter = client.interactions.create(
-                        model=model_id,
-                        input=[{
-                            "type": "user_input",
-                            "content": [{
-                                "type": "text",
-                                "text": text.strip(),
-                                "annotations": [{
-                                    "type": "speech_metadata",
-                                    "speaker": voice_name,
-                                    "style": style_prompt,
-                                }],
-                            }],
-                        }],
-                        response_format={"type": "audio", "mime_type": "audio/wav"},
-                        voice=voice_name,
-                    )
-                    for out in (getattr(inter, "outputs", None) or []):
-                        if getattr(out, "type", None) == "audio" and getattr(out, "data", None):
-                            raw = out.data
-                            data = bytes(raw) if isinstance(raw, (bytes, bytearray)) else base64.b64decode(raw)
-                            mime = (getattr(out, "mime_type", "audio/wav") or "audio/wav").lower()
-                            break
-                except Exception:
-                    data = None
-
-                if not data:
-                    resp = client.models.generate_content(
-                        model=model_id,
-                        contents=text.strip(),
-                        config={
-                            "response_modalities": ["AUDIO"],
-                            "speech_config": {
-                                "voice_config": {"prebuilt_voice_config": {"voice_name": voice_name}}
-                            },
+                # Direct verified `generate_content` call (removed broken `interactions.create(voice=...)` loop!)
+                resp = client.models.generate_content(
+                    model=model_id,
+                    contents=text.strip(),
+                    config={
+                        "response_modalities": ["AUDIO"],
+                        "speech_config": {
+                            "voice_config": {"prebuilt_voice_config": {"voice_name": voice_name}}
                         },
-                    )
-                    part = resp.candidates[0].content.parts[0]
-                    mime = (part.inline_data.mime_type or "").lower()
-                    raw = part.inline_data.data
-                    data = bytes(raw) if isinstance(raw, (bytes, bytearray)) else base64.b64decode(raw)
+                    },
+                )
+                part = resp.candidates[0].content.parts[0]
+                mime = (part.inline_data.mime_type or "").lower()
+                raw = part.inline_data.data
+                data = bytes(raw) if isinstance(raw, (bytes, bytearray)) else base64.b64decode(raw)
 
                 if "pcm" in mime or "l16" in mime:
                     pcm = out_wav.with_suffix(".pcm")
@@ -653,16 +637,18 @@ def synthesize_chunk_verified(
                 db = measure_mean_db(out_wav)
                 if d >= 0.4 and db > -38.0:
                     return model_id
-                last_err = RuntimeError(f"{model_id} returned quiet/short chunk ({d:.2f}s, {db:.1f} dB)")
+                last_err = RuntimeError(f"quiet/short audio ({d:.2f}s, {db:.1f} dB)")
             except Exception as exc:
                 last_err = exc
-                print(f"[tts-lock] {model_id}/{voice_name} retry {attempt+1}/{len(backoffs)} in {wait_s}s: {str(exc)[:110]}", flush=True)
+                msg = str(exc)
+                print(f"[tts-lock] {model_id}/{voice_name} retry {attempt+1}/{len(backoffs)}: {msg[:130]}", flush=True)
+                # Do NOT waste retries on hard 429 daily quota exhaustion!
+                if "429" in msg or "RESOURCE_EXHAUSTED" in msg or "403" in msg or "API_KEY_INVALID" in msg:
+                    raise last_err
             time.sleep(wait_s)
 
-    raise RuntimeError(
-        f"Single-voice lock ({voice_name} on {models[0]}) failed after {len(backoffs)} retries "
-        f"(refusing to mix a second voice): {last_err}"
-    )
+    assert last_err is not None
+    raise last_err
 
 
 def fmt_srt(sec: float) -> str:
@@ -702,9 +688,12 @@ def build_audio_for_hadith(
         try:
             existing = json.loads(timings_json.read_text(encoding="utf-8"))
             used_set = set(existing.get("providers_used") or [])
+            used_single = next(iter(used_set)) if len(used_set) == 1 else ""
             pure_single_gemini = (
-                len(used_set) == 1
-                and next(iter(used_set)) == "gemini-3.8-flash-tts"
+                used_single == "gemini-3.8-flash-tts"
+                or used_single.startswith("indicf5-clone:")
+                or used_single.startswith("indicf5-local:")
+                or used_single.startswith("banglabox-clone:")
             )
             if (
                 existing.get("english_prompt_spoken") is False
@@ -754,13 +743,13 @@ def build_audio_for_hadith(
 
         full_raw = work / "full_raw.wav"
         used = ""
-        if pref_engine == "banglabox":
-            import banglabox_adapter
-            bb_res = banglabox_adapter.synthesize(
+        if pref_engine in ("indicf5", "banglabox"):
+            import indicf5_adapter
+            f5_res = indicf5_adapter.synthesize(
                 joined_script, str(full_raw), ref_wav=pref_local_ref,
                 progress_job_id=job_id, progress_start_ts=t0, pct_base=10, pct_end=29,
             )
-            used = f"banglabox-local:{bb_res.get('ref_used', 'ref_male.wav')}"
+            used = f"indicf5-local:{f5_res.get('ref_used', 'charon_master_ref_clean.wav')}"
         else:
             import gemini_pool
             keys = gemini_pool.get_keys()
@@ -779,9 +768,21 @@ def build_audio_for_hadith(
                 f"{len(chosen_scenes)} plates + {len(chosen_svgs)} live SVGs + {len(beats)} animated icons ready",
                 t0, job_id, status="ok", scenes_selected=chosen_scenes, live_svgs_selected=chosen_svgs,
             )
+            cooldowns = _load_cooldowns()
+            now_ts = time.time()
             for model_cand in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
                 short_m = model_cand.replace("gemini-3.8-", "")
                 for kidx, api_k in enumerate(keys):
+                    ck = f"{model_cand}:k{kidx}"
+                    if cooldowns.get(ck, 0.0) > now_ts:
+                        rem = int(cooldowns[ck] - now_ts)
+                        attempt_notes.append(f"{short_m} k#{kidx+1}: cooldown ({rem}s)")
+                        report_progress(
+                            True, 12, f"Skipping {short_m} Key #{kidx+1}",
+                            f"Quota cooldown active ({rem}s left) — trying next key immediately",
+                            t0, job_id, status="warn",
+                        )
+                        continue
                     try:
                         report_progress(
                             True, 12, f"Bangla Voice ({short_m})",
@@ -800,27 +801,50 @@ def build_audio_for_hadith(
                         break
                     except Exception as exc:
                         last_gem_exc = exc
-                        short_err = "429 Quota" if "429" in str(exc) else ("503 Busy" if "503" in str(exc) else str(exc)[:70])
+                        emsg = str(exc)
+                        if "429" in emsg or "RESOURCE_EXHAUSTED" in emsg:
+                            short_err = "429 Quota"
+                            _mark_cooldown(ck, 1800.0)  # skip exhausted key for 30 min!
+                        elif "503" in emsg or "UNAVAILABLE" in emsg:
+                            short_err = "503 Busy"
+                            _mark_cooldown(ck, 90.0)
+                        else:
+                            short_err = emsg[:60]
                         attempt_notes.append(f"{short_m} key#{kidx+1}: {short_err}")
                         report_progress(
                             True, 14, f"Key #{kidx+1} {short_err}",
                             f"{short_m} rotating to next healthy key…",
                             t0, job_id, status="warn",
                         )
-                        print(f"[tts-rotate] {model_cand} key#{kidx+1} failed: {str(exc)[:110]}", flush=True)
+                        print(f"[tts-rotate] {model_cand} key#{kidx+1} failed: {emsg[:130]}", flush=True)
                 if used:
                     break
             if not used:
-                detail_msg = (
-                    "All Gemini TTS keys hit temporary limits: "
-                    + ", ".join(attempt_notes)
-                    + ". Retry in a moment or add another Gemini key in Connections."
-                )
-                report_progress(
-                    False, 0, "Voice Failed", detail_msg, t0, job_id,
-                    status="error", error_detail=detail_msg,
-                )
-                raise RuntimeError(detail_msg)
+                # Tier 3 Automatic Offline Fallback: IndicF5 (ref_text-aligned Charon clone, ZERO REMAP_CHARS!)
+                import indicf5_adapter
+                f5_st = indicf5_adapter.status()
+                if f5_st.get("ready"):
+                    report_progress(
+                        True, 15, "IndicF5 Charon Clone",
+                        f"Gemini cooling down ({', '.join(attempt_notes)}) — running offline IndicF5 Charon clone!",
+                        t0, job_id, status="warn", voice_model="indicf5-local (charon_master_ref_clean.wav)",
+                    )
+                    f5_res = indicf5_adapter.synthesize(
+                        joined_script, str(full_raw), ref_wav=pref_local_ref,
+                        progress_job_id=job_id, progress_start_ts=t0, pct_base=15, pct_end=28,
+                    )
+                    used = f"indicf5-clone:{f5_res.get('ref_used', 'charon_master_ref_clean.wav')}"
+                else:
+                    detail_msg = (
+                        "All Gemini TTS keys hit temporary limits: "
+                        + ", ".join(attempt_notes)
+                        + ". Retry in a moment or install IndicF5 Local."
+                    )
+                    report_progress(
+                        False, 0, "Voice Failed", detail_msg, t0, job_id,
+                        status="error", error_detail=detail_msg,
+                    )
+                    raise RuntimeError(detail_msg)
         locked_model = used
         providers_used = [used] * len(beats)
 

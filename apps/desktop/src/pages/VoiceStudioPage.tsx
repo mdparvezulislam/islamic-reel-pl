@@ -19,7 +19,7 @@ interface LocalVoiceItem {
 interface LocalVoicesResponse {
   ok: boolean;
   ready: boolean;
-  engine_preference: "auto" | "banglabox" | "gemini";
+  engine_preference: "auto" | "indicf5" | "gemini";
   local_voice_id: string;
   voices: LocalVoiceItem[];
 }
@@ -63,7 +63,7 @@ export function VoiceStudioPage() {
   }, []);
 
   const selectLocalEngineOrVoice = async (
-    engine: "auto" | "banglabox" | "gemini",
+    engine: "auto" | "indicf5" | "gemini",
     voiceId?: string
   ) => {
     const res = await fetch(apiUrl("/api/voices/select"), {
@@ -130,7 +130,7 @@ export function VoiceStudioPage() {
       if (j.ok) {
         setNotice(`Uploaded custom voice reference: ${j.file}`, "success");
         await loadLocalVoices();
-        if (j.voice_id) await selectLocalEngineOrVoice("banglabox", j.voice_id);
+        if (j.voice_id) await selectLocalEngineOrVoice("indicf5", j.voice_id);
       } else {
         setNotice(j.error || "Upload failed.", "error");
       }
@@ -189,7 +189,7 @@ export function VoiceStudioPage() {
       {/* LOCAL BANGLABOX MULTI-VOICE STUDIO */}
       <StudioCard className="space-y-4">
         <SectionTitle
-          title="Local Bangladeshi Bangla Voices (BanglaBox · Offline & Unlimited)"
+          title="Local Bangla Voice Cloning (IndicF5 · Offline & ref_text Aligned)"
           subtitle="Pick your preferred voice engine and single speaker — zero voice mixing, zero API limit, 0 MB idle RAM."
           action={
             <div className="flex flex-wrap items-center gap-2">
@@ -210,7 +210,7 @@ export function VoiceStudioPage() {
                 <span>Upload Voice (10–15s)</span>
               </button>
               <Pill tone={localVoices?.ready ? "verified" : "warning"}>
-                {localVoices?.ready ? "BanglaBox Ready" : "Checking…"}
+                {localVoices?.ready ? "IndicF5 Ready" : "Checking…"}
               </Pill>
             </div>
           }
@@ -219,8 +219,8 @@ export function VoiceStudioPage() {
         {/* Engine Preference Selector */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {[
-            { id: "banglabox" as const, title: "BanglaBox Local Only", sub: "100% offline · unlimited reels" },
-            { id: "auto" as const, title: "Auto Hybrid", sub: "Gemini Charon → BanglaBox fallback" },
+            { id: "indicf5" as const, title: "IndicF5 Local Only", sub: "100% offline · ref_text aligned · MPS GPU" },
+            { id: "auto" as const, title: "Auto Hybrid", sub: "Gemini Charon → IndicF5 fallback" },
             { id: "gemini" as const, title: "Gemini Cloud Only", sub: "Charon (requires daily quota)" },
           ].map((eng) => {
             const active = (localVoices?.engine_preference ?? "auto") === eng.id;
@@ -270,7 +270,7 @@ export function VoiceStudioPage() {
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => void selectLocalEngineOrVoice("banglabox", v.id)}
+                    onClick={() => void selectLocalEngineOrVoice("indicf5", v.id)}
                     className={`flex-1 min-h-[32px] px-2.5 rounded-control text-xs font-semibold border transition-colors ${
                       selected
                         ? "bg-studio-accent text-studio-accent-ink border-studio-accent"

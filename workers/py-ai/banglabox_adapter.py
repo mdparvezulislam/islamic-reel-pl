@@ -214,16 +214,34 @@ def synthesize(
     if not chosen_ref.exists():
         raise FileNotFoundError(f"No reference WAV found: {chosen_ref}")
 
-    sentences = [s.strip() for s in re.split(r"(?<=[।?!\n])\s+", text.strip()) if s.strip()]
+    # Split strictly on sentence boundaries (`।`, `?`, `!`, `\n`) so BanglaBox NEVER swallows question marks or merges sentences!
+    sentences = [s.strip() for s in re.split(r"(?<=[।?!\n])\s*", text.strip()) if s.strip()]
     if not sentences:
         sentences = [text.strip()]
 
-    dev = device or "cpu"
+    # BanglaBox-specific phonetic cleaner (prevents compound merges & broken Arabic quotes!)
+    def _clean_for_bb(s: str) -> str:
+        s = re.sub(r"[\u2018\u2019\u02bb\u02bc'`]", "", s)
+        for a, b in (
+            ("সবকিছু", "সব কিছু"),
+            ("হযরত", "হজরত"),
+            ("সালেহীনের", "সালেহীন এর"),
+            ("সালেহিনের", "সালেহীন এর"),
+            ("ওয়াসাল্লাম", "ওয়া সাল্লাম"),
+            ("রিয়াদুস সালেহীন (১-৪ খন্ড)", "রিয়াদুস সালেহীন"),
+        ):
+            s = s.replace(a, b)
+        return " ".join(s.split()).strip()
+
+    sentences = [_clean_for_bb(s) for s in sentences if _clean_for_bb(s)]
+    raw_tmp = f"{out_wav}.bb_raw.wav"
+
+    dev = device or "auto"
     prog_path = str(PROGRESS_FILE) if progress_job_id else ""
     t0_val = float(progress_start_ts or time.time())
 
     runner = f"""
-import sys, json, time, os, numpy as np, soundfile as sf
+import sys, json, time, os, torch, numpy as np, soundfile as sf
 sys.path.insert(0, {json.dumps(str(MODEL_DIR / "inference"))})
 try:
     import perth
@@ -233,6 +251,11 @@ try:
         perth.PerthImplicitWatermarker = _NoOpWM
 except Exception:
     pass
+import infer as _bb_inf
+# Acoustically-verified v3 Charon match:
+#   charon_master_ref -> F0=138.5Hz, Centroid=1324Hz, Dyn=0.461
+#   banglabox v3      -> F0=142.9Hz, Centroid=1211Hz, Dyn=0.431 (closest!)
+_bb_inf.GEN = dict(temperature=0.40, repetition_penalty=1.35, min_p=0.05, cfg_weight=0.68, exaggeration=0.58)
 from infer import BanglaTTS
 
 PROG_PATH = {json.dumps(prog_path)}
@@ -244,36 +267,82 @@ def emit(pct, stage, detail):
     print(f"[{{pct:3d}}%] {{stage}}: {{detail}}", flush=True)
     if PROG_PATH:
         try:
+            prev = {{}}
+            if os.path.exists(PROG_PATH):
+                with open(PROG_PATH, "r", encoding="utf-8") as rf:
+                    cur = json.load(rf)
+                    if cur.get("job_id") == JOB_ID:
+                        prev = cur
+            elapsed = round(time.time() - T0, 1)
+            steps = list(prev.get("steps") or [])
+            for st in steps:
+                if st.get("status") == "active" and st.get("stage") != stage:
+                    st["status"] = "ok"
+            entry = {{"pct": int(pct), "stage": stage, "detail": detail, "status": "active", "elapsed_sec": elapsed}}
+            if steps and steps[-1].get("stage") == stage:
+                steps[-1] = entry
+            else:
+                steps.append(entry)
+            payload = {{
+                **prev,
+                "active": True, "job_id": JOB_ID, "pct": int(pct),
+                "stage": stage, "detail": detail,
+                "steps": steps[-16:],
+                "elapsed_sec": elapsed,
+                "updated_at": time.time(),
+            }}
             tmp = PROG_PATH + ".tmp"
             with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump({{
-                    "active": True, "job_id": JOB_ID, "pct": int(pct),
-                    "stage": stage, "detail": detail,
-                    "elapsed_sec": round(time.time() - T0, 1),
-                    "updated_at": time.time(),
-                }}, fh, ensure_ascii=False)
+                json.dump(payload, fh, ensure_ascii=False)
             os.replace(tmp, PROG_PATH)
         except Exception:
             pass
 
-emit(PCT0, "BanglaBox Local Voice", "Loading 3.2 GB local model (M1 safe)…")
-tts = BanglaTTS(root={json.dumps(str(MODEL_DIR / "inference"))}, device={json.dumps(dev)})
+req_dev = {json.dumps(dev)}
+chosen_dev = ("mps" if (torch.backends.mps.is_available() and req_dev == "auto") else ("cpu" if req_dev == "auto" else req_dev))
+emit(PCT0, "BanglaBox Charon Clone", f"Loading local model on {{chosen_dev.upper()}} (M1 8GB safe)…")
+try:
+    tts = BanglaTTS(root={json.dumps(str(MODEL_DIR / "inference"))}, device=chosen_dev)
+except Exception as _e:
+    if chosen_dev == "mps":
+        chosen_dev = "cpu"
+        emit(PCT0, "BanglaBox Charon Clone", "MPS fallback -> loading on CPU…")
+        tts = BanglaTTS(root={json.dumps(str(MODEL_DIR / "inference"))}, device="cpu")
+    else:
+        raise
 sents = {json.dumps(sentences, ensure_ascii=False)}
 ref = {json.dumps(str(chosen_ref))}
 chunks = []
 sr = 24000
+gen_times = []
 for idx, s in enumerate(sents):
-    p_now = PCT0 + int(((idx + 0.2) / max(1, len(sents))) * (PCT1 - PCT0))
-    emit(p_now, "BanglaBox Local Voice", f"Sentence {{idx+1}}/{{len(sents)}} ({chosen_ref.name})")
-    w, sr = tts.tts(s, ref, trim=True)
+    p_now = PCT0 + int(((idx + 0.15) / max(1, len(sents))) * (PCT1 - PCT0))
+    eta = f" · ~{{int(sum(gen_times)/len(gen_times) * (len(sents)-idx))}}s left" if gen_times else ""
+    emit(p_now, "BanglaBox Charon Clone", f"Sentence {{idx+1}}/{{len(sents)}} ({{chosen_dev.upper()}}){{eta}}")
+    ts = time.time()
+    try:
+        w, sr = tts.tts(s, ref, trim=True)
+    except Exception:
+        if chosen_dev == "mps":
+            chosen_dev = "cpu"
+            tts = BanglaTTS(root={json.dumps(str(MODEL_DIR / "inference"))}, device="cpu")
+            w, sr = tts.tts(s, ref, trim=True)
+        else:
+            raise
+    gen_times.append(time.time() - ts)
     chunks.append(np.asarray(w, dtype=np.float32))
+    # Smooth 30ms fade-out prevents any trailing click/blip between sentences
+    fade_n = min(int(sr * 0.03), len(chunks[-1]))
+    if fade_n > 0:
+        chunks[-1] = chunks[-1].copy()
+        chunks[-1][-fade_n:] *= np.linspace(1.0, 0.0, fade_n, dtype=np.float32)
     if idx < len(sents) - 1:
-        chunks.append(np.zeros(int(sr * 0.28), dtype=np.float32))
+        chunks.append(np.zeros(int(sr * 0.34), dtype=np.float32))
     p_done = PCT0 + int(((idx + 1) / max(1, len(sents))) * (PCT1 - PCT0))
-    emit(p_done, "BanglaBox Local Voice", f"Done {{idx+1}}/{{len(sents)}} sentences")
+    emit(p_done, "BanglaBox Charon Clone", f"Done {{idx+1}}/{{len(sents)}} ({{gen_times[-1]:.1f}}s/sent on {{chosen_dev.upper()}})")
 full = np.concatenate(chunks) if chunks else np.zeros(int(sr * 0.5), dtype=np.float32)
-sf.write({json.dumps(str(out_wav))}, full, sr)
-print("BANGLABOX_SYNTH_OK", len(sents), round(len(full)/sr, 2), flush=True)
+sf.write({json.dumps(raw_tmp)}, full, sr)
+print("BANGLABOX_SYNTH_OK", len(sents), round(len(full)/sr, 2), chosen_dev, flush=True)
 """
     env = os.environ.copy()
     env["TQDM_DISABLE"] = "1"
@@ -296,6 +365,25 @@ print("BANGLABOX_SYNTH_OK", len(sents), round(len(full)/sr, 2), flush=True)
         ]
         summary = " | ".join(err_lines[-3:])[:260] or f"BanglaBox exit {proc.returncode}"
         raise RuntimeError(summary)
+    # Gentle v3 spectral match to Charon (NO harsh 2900Hz boost, NO atempo warble, NO squashing compressor!)
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "-i", raw_tmp,
+                "-af", (
+                    "highpass=f=65,lowpass=f=6500,"
+                    "equalizer=f=145:width_type=o:width=1.4:g=2.0,"
+                    "equalizer=f=3200:width_type=o:width=1.6:g=-2.5,"
+                    "loudnorm=I=-15.5:TP=-1.5:LRA=10"
+                ),
+                "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le",
+                str(out_wav),
+            ],
+            check=True,
+        )
+    finally:
+        pathlib.Path(raw_tmp).unlink(missing_ok=True)
     return {
         "ok": True,
         "out_wav": str(out_wav),
