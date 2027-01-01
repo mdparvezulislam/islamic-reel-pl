@@ -176,11 +176,10 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
     display: inline-flex; align-items: center; gap: 11px;
     padding: 12px 26px; border-radius: 999px;
     max-width: 960px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    background: linear-gradient(135deg, rgba(10, 14, 19, 0.84), rgba(6, 9, 13, 0.72));
+    background: linear-gradient(135deg, rgba(10, 14, 19, 0.90), rgba(6, 9, 13, 0.84));
     border: 1.5px solid rgba(232, 194, 112, 0.74);
     box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 246, 218, 0.22);
     color: #FBF1D7; font-size: 21px; font-weight: 600; letter-spacing: 0.01em;
-    backdrop-filter: blur(10px);
   }}
   .badge .sep {{ opacity: 0.36; color: #E8C270; }}
   .badge .grade {{ color: #7CE6BC; }}
@@ -261,10 +260,9 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
     min-height: 176px;
     padding: 24px 34px;
     border-radius: 26px;
-    background: linear-gradient(180deg, rgba(8, 12, 17, 0.62) 0%, rgba(7, 10, 15, 0.76) 100%);
-    border: 1px solid rgba(232, 194, 112, 0.24);
-    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 248, 224, 0.12);
-    backdrop-filter: blur(12px);
+    background: linear-gradient(180deg, rgba(8, 12, 17, 0.78) 0%, rgba(7, 10, 15, 0.88) 100%);
+    border: 1px solid rgba(232, 194, 112, 0.28);
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 248, 224, 0.14);
     display: flex; align-items: center; justify-content: center;
   }}
 

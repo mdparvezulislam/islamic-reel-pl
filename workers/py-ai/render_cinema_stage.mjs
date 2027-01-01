@@ -236,7 +236,8 @@ async function main() {
       });
       const shot = await cdp.send("Page.captureScreenshot", {
         format: "jpeg",
-        quality: 92,
+        quality: 82,
+        optimizeForSpeed: true,
       });
       const buf = Buffer.from(shot.data, "base64");
       if (!ffmpeg.stdin.write(buf)) {

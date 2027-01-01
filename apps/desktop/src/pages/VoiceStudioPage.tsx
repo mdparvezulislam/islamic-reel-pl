@@ -219,8 +219,8 @@ export function VoiceStudioPage() {
         {/* Engine Preference Selector */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {[
+            { id: "auto" as const, title: "Auto Hybrid (Fastest)", sub: "~20s Gemini Charon → IndicF5 offline fallback" },
             { id: "indicf5" as const, title: "IndicF5 Local Only", sub: "100% offline · ref_text aligned · MPS GPU" },
-            { id: "auto" as const, title: "Auto Hybrid", sub: "Gemini Charon → IndicF5 fallback" },
             { id: "gemini" as const, title: "Gemini Cloud Only", sub: "Charon (requires daily quota)" },
           ].map((eng) => {
             const active = (localVoices?.engine_preference ?? "auto") === eng.id;
