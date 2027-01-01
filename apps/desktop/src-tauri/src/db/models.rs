@@ -276,7 +276,16 @@ pub struct PublishBridgeMeta {
     pub last_error: Option<String>,
 }
 
-/// Strictly mirrors `publish_bundle.schema.json` (v1.0.0).
+/// Optional extra-language audio track reusing the exact same rendered video frames.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct LocalizedAudioTrack {
+    pub lang: String,
+    pub audio_path: String,
+    pub localized_title: String,
+    pub localized_description: String,
+}
+
+/// Strictly mirrors `publish_bundle.schema.json` (v1.1.0).
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct PublishBundle {
     pub schema_version: String,
@@ -289,6 +298,8 @@ pub struct PublishBundle {
     pub assets: PublishBundleAssets,
     pub pinned_comment: PinnedComment,
     pub platforms: PublishBundlePlatforms,
+    #[serde(default)]
+    pub localized_audio_tracks: Vec<LocalizedAudioTrack>,
     pub bridge: PublishBridgeMeta,
     pub created_at: String,
 }

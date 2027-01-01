@@ -25,7 +25,7 @@
     "created_at"
   ],
   "properties": {
-    "schema_version": { "type": "string", "const": "1.0.0" },
+    "schema_version": { "type": "string", "const": "1.1.0" },
     "report_id": { "type": "string", "minLength": 1 },
     "job_id": { "type": "string", "minLength": 1 },
     "frames_checked": { "type": "integer", "minimum": 1 },
@@ -42,8 +42,78 @@
     "render_fps": { "type": "number", "minimum": 0 },
     "qa_sheet_cache_path": { "type": ["string", "null"] },
     "qa_thumb_vault_path": { "type": ["string", "null"] },
+    "independent_critique": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Side-by-side 10-category critique comparing the 16-frame contact sheet against styles/ISLAMIC_3D_STYLE_BIBLE.md. Any category score < 8/10 blocks publish and triggers a fix pass.",
+      "required": [
+        "critic_agent_id",
+        "contact_sheet_path",
+        "style_bible_path",
+        "pass_threshold",
+        "scores",
+        "min_category_score",
+        "average_score",
+        "blocking_categories",
+        "verdict",
+        "reviewed_at"
+      ],
+      "properties": {
+        "critic_agent_id": { "type": "string", "minLength": 1 },
+        "contact_sheet_path": { "type": "string", "minLength": 1 },
+        "style_bible_path": { "type": "string", "minLength": 1 },
+        "pass_threshold": { "type": "number", "minimum": 1, "maximum": 10 },
+        "scores": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "visual_fidelity",
+            "lighting_atmosphere",
+            "bangla_arabic_typography",
+            "camera_composition",
+            "motion_timing",
+            "vfx_particles",
+            "pacing_retention",
+            "hadith_clarity_grounding",
+            "islamic_ethics_compliance",
+            "reference_badge_grade_source"
+          ],
+          "properties": {
+            "visual_fidelity": { "$ref": "#/$defs/critiqueCategoryScore" },
+            "lighting_atmosphere": { "$ref": "#/$defs/critiqueCategoryScore" },
+            "bangla_arabic_typography": { "$ref": "#/$defs/critiqueCategoryScore" },
+            "camera_composition": { "$ref": "#/$defs/critiqueCategoryScore" },
+            "motion_timing": { "$ref": "#/$defs/critiqueCategoryScore" },
+            "vfx_particles": { "$ref": "#/$defs/critiqueCategoryScore" },
+            "pacing_retention": { "$ref": "#/$defs/critiqueCategoryScore" },
+            "hadith_clarity_grounding": { "$ref": "#/$defs/critiqueCategoryScore" },
+            "islamic_ethics_compliance": { "$ref": "#/$defs/critiqueCategoryScore" },
+            "reference_badge_grade_source": { "$ref": "#/$defs/critiqueCategoryScore" }
+          }
+        },
+        "min_category_score": { "type": "number", "minimum": 0, "maximum": 10 },
+        "average_score": { "type": "number", "minimum": 0, "maximum": 10 },
+        "blocking_categories": { "type": "array", "items": { "type": "string" } },
+        "verdict": { "type": "string", "enum": ["PASS", "NEEDS_FIX", "BLOCKED"] },
+        "summary_notes": { "type": ["string", "null"] },
+        "reviewed_at": { "type": "string" }
+      }
+    },
     "passed": { "type": "boolean" },
     "failures": { "type": "array", "items": { "type": "string" }, "default": [] },
     "created_at": { "type": "string" }
+  },
+  "$defs": {
+    "critiqueCategoryScore": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["score", "visual_evidence"],
+      "properties": {
+        "score": { "type": "number", "minimum": 0, "maximum": 10 },
+        "visual_evidence": { "type": "string", "minLength": 1 },
+        "frame_refs": { "type": "array", "items": { "type": "string" }, "default": [] },
+        "fix_suggestion": { "type": ["string", "null"] }
+      }
+    }
   }
 }

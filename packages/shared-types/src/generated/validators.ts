@@ -120,6 +120,13 @@ export const PipelineJobSchema = z.object({
   updated_at: z.string(),
 }).strict();
 
+export const localizedAudioTrackSchema = z.object({
+  lang: z.string().min(2),
+  audio_path: z.string().min(1),
+  localized_title: z.string().min(1),
+  localized_description: z.string().min(1),
+}).strict();
+
 export const platformMetaSchema = z.object({
   title_bn: z.string().min(1),
   description_bn: z.string().min(1),
@@ -128,7 +135,7 @@ export const platformMetaSchema = z.object({
 }).strict();
 
 export const PublishBundleSchema = z.object({
-  schema_version: z.literal("1.0.0"),
+  schema_version: z.literal("1.1.0"),
   job_id: z.string().min(1),
   hadith_id: z.string().min(1),
   idempotency_key: z.string().regex(/^[a-f0-9]{64}$/),
@@ -155,6 +162,7 @@ export const PublishBundleSchema = z.object({
   facebook: platformMetaSchema,
   tiktok: platformMetaSchema.optional(),
 }).strict(),
+  localized_audio_tracks: z.array(localizedAudioTrackSchema).optional(),
   bridge: z.object({
   mode: z.enum(["webhook", "cli", "manual"]),
   webhook_url: z.string().nullable().optional(),
@@ -166,8 +174,15 @@ export const PublishBundleSchema = z.object({
   created_at: z.string(),
 }).strict();
 
+export const critiqueCategoryScoreSchema = z.object({
+  score: z.number().min(0).max(10),
+  visual_evidence: z.string().min(1),
+  frame_refs: z.array(z.string()).optional(),
+  fix_suggestion: z.string().nullable().optional(),
+}).strict();
+
 export const QaReportSchema = z.object({
-  schema_version: z.literal("1.0.0"),
+  schema_version: z.literal("1.1.0"),
   report_id: z.string().min(1),
   job_id: z.string().min(1),
   frames_checked: z.number().int().min(1),
@@ -184,6 +199,30 @@ export const QaReportSchema = z.object({
   render_fps: z.number().min(0),
   qa_sheet_cache_path: z.string().nullable().optional(),
   qa_thumb_vault_path: z.string().nullable().optional(),
+  independent_critique: z.object({
+  critic_agent_id: z.string().min(1),
+  contact_sheet_path: z.string().min(1),
+  style_bible_path: z.string().min(1),
+  pass_threshold: z.number().min(1).max(10),
+  scores: z.object({
+  visual_fidelity: critiqueCategoryScoreSchema,
+  lighting_atmosphere: critiqueCategoryScoreSchema,
+  bangla_arabic_typography: critiqueCategoryScoreSchema,
+  camera_composition: critiqueCategoryScoreSchema,
+  motion_timing: critiqueCategoryScoreSchema,
+  vfx_particles: critiqueCategoryScoreSchema,
+  pacing_retention: critiqueCategoryScoreSchema,
+  hadith_clarity_grounding: critiqueCategoryScoreSchema,
+  islamic_ethics_compliance: critiqueCategoryScoreSchema,
+  reference_badge_grade_source: critiqueCategoryScoreSchema,
+}).strict(),
+  min_category_score: z.number().min(0).max(10),
+  average_score: z.number().min(0).max(10),
+  blocking_categories: z.array(z.string()),
+  verdict: z.enum(["PASS", "NEEDS_FIX", "BLOCKED"]),
+  summary_notes: z.string().nullable().optional(),
+  reviewed_at: z.string(),
+}).strict().optional(),
   passed: z.boolean(),
   failures: z.array(z.string()).optional(),
   created_at: z.string(),

@@ -1,6 +1,6 @@
 use crate::db::models::{
     ApprovalRecord, AudioTracksConfig, FilmTimeline, HadithInsert, HadithVerificationStatus,
-    LayoutProfile, LexiconEntryInput, LockedReferenceBadge, PinnedComment, PlatformPublishMeta,
+    LayoutProfile, LexiconEntryInput, LocalizedAudioTrack, LockedReferenceBadge, PinnedComment, PlatformPublishMeta,
     PublishBridgeMeta, PublishBundle, PublishBundleAssets, PublishBundlePlatforms, QaReportRecord,
     SceneVfxParams, TimelineScene,
 };
@@ -239,7 +239,7 @@ fn idempotency_key_duplicate_lock_and_outbox_bundle() {
 
     // Outbox bundler writes vault/outbox/<job_id>/publish_meta.json
     let bundle = PublishBundle {
-        schema_version: "1.0.0".to_string(),
+        schema_version: "1.1.0".to_string(),
         job_id: "job-1".to_string(),
         hadith_id: "h-1".to_string(),
         idempotency_key: key.clone(),
@@ -281,6 +281,12 @@ fn idempotency_key_duplicate_lock_and_outbox_bundle() {
             },
             tiktok: None,
         },
+        localized_audio_tracks: vec![LocalizedAudioTrack {
+            lang: "en".to_string(),
+            audio_path: "exports/audio_en.wav".to_string(),
+            localized_title: "Importance of Intentions".to_string(),
+            localized_description: "Sahih al-Bukhari 1 (verified translation track)".to_string(),
+        }],
         bridge: PublishBridgeMeta {
             mode: "manual".to_string(),
             webhook_url: None,
@@ -294,6 +300,17 @@ fn idempotency_key_duplicate_lock_and_outbox_bundle() {
     let meta_path = publisher_bridge::write_outbox_bundle(&ws.data_dir, &bundle).unwrap();
     assert!(meta_path.ends_with("vault/outbox/job-1/publish_meta.json"));
     assert!(meta_path.is_file());
+    let roundtrip: PublishBundle =
+        serde_json::from_str(&std::fs::read_to_string(&meta_path).unwrap()).unwrap();
+    assert_eq!(roundtrip.localized_audio_tracks.len(), 1);
+    assert_eq!(roundtrip.localized_audio_tracks[0].lang, "en");
+
+    // Backwards compatibility: legacy v1.0.0 bundle JSON omitting `localized_audio_tracks` must deserialize cleanly.
+    let mut legacy_val: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(&meta_path).unwrap()).unwrap();
+    legacy_val.as_object_mut().unwrap().remove("localized_audio_tracks");
+    let legacy: PublishBundle = serde_json::from_value(legacy_val).unwrap();
+    assert!(legacy.localized_audio_tracks.is_empty());
 
     // Telegram approval payload includes grade_source + qa_thumb.webp
     let tg = publisher_bridge::build_telegram_approval_payload(

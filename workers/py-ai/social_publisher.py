@@ -222,8 +222,56 @@ def publish_facebook_reel(
         }
 
     page_token = _resolve_fb_page_token(page_id, token, version)
-    file_size = mp4_path.stat().st_size
-    timeout = httpx.Timeout(connect=10.0, read=120.0, write=120.0, pool=10.0)
+    payload = mp4_path.read_bytes()
+    file_size = len(payload)
+    if file_size < 10_000:
+        raise RuntimeError(f"MP4 too small or incomplete ({file_size} bytes) — wait for render to finish.")
+    # Facebook Graph API `video_reels` enforces a hard 90s max duration!
+    # Route long 100%-complete Hadiths (>89.5s) automatically to `/{page_id}/videos` so ZERO reels fail.
+    import subprocess as _sp
+    dur_sec = 0.0
+    try:
+        dur_out = _sp.check_output(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(mp4_path)],
+            text=True,
+        ).strip()
+        dur_sec = float(dur_out)
+    except Exception:
+        dur_sec = 0.0
+    timeout = httpx.Timeout(connect=10.0, read=180.0, write=180.0, pool=10.0)
+
+    if dur_sec > 89.5:
+        with httpx.Client(timeout=timeout) as client:
+            rv = client.post(
+                f"https://graph.facebook.com/{version}/{page_id}/videos",
+                data={"description": description_bn[:2200], "access_token": page_token, "published": "true"},
+                files={"source": (mp4_path.name, payload, "video/mp4")},
+            )
+        del payload
+        _raise_with_body(rv, "Facebook video (>90s)")
+        video_id = str(rv.json().get("id") or "")
+        comment_res = None
+        if first_comment_bn.strip() and video_id:
+            try:
+                comment_res = post_facebook_first_comment(
+                    video_id=video_id,
+                    comment_text=first_comment_bn,
+                    access_token=page_token,
+                    graph_version=version,
+                    live=True,
+                )
+            except Exception as exc:
+                comment_res = {"status": "comment_error", "error": type(exc).__name__}
+        return {
+            "status": "published",
+            "platform": "facebook",
+            "format": "video_vertical_full",
+            "duration_sec": round(dur_sec, 1),
+            "page_id": page_id,
+            "video_id": video_id,
+            "url": f"https://www.facebook.com/{page_id}/videos/{video_id}",
+            "first_comment": comment_res,
+        }
 
     with httpx.Client(timeout=timeout) as client:
         # Phase 1: start upload session
@@ -239,10 +287,6 @@ def publish_facebook_reel(
             raise RuntimeError("Facebook did not return video_id")
 
         # Phase 2: immutable snapshot upload (prevents 'Too little data for declared Content-Length'!)
-        payload = mp4_path.read_bytes()
-        file_size = len(payload)
-        if file_size < 10_000:
-            raise RuntimeError(f"MP4 too small or incomplete ({file_size} bytes) — wait for render to finish.")
         r2 = client.post(
             upload_url,
             headers={

@@ -36,14 +36,14 @@ pub const SCHEMA_CONTRACTS: &[SchemaContract] = &[
     SchemaContract {
         title: "PublishBundle",
         file: "publish_bundle.schema.json",
-        schema_version: "1.0.0",
-        sha256: "6ae4d52a6e1e0067d6317b9e2c776e1ac6f090e2a07aee4992a4963043a9434c",
+        schema_version: "1.1.0",
+        sha256: "a315fd16c911a2af079a1d693fedf7ae476e393b245164327627d6351fd601c5",
     },
     SchemaContract {
         title: "QaReport",
         file: "qa_report.schema.json",
-        schema_version: "1.0.0",
-        sha256: "029331b684420df424f2e5da24c0dd168f72ddb5c600848546bdfbdbaa812682",
+        schema_version: "1.1.0",
+        sha256: "2b52ca2f4a543a0b53e13c30179f93cea51a7b84958b89306097e3b73d746b41",
     },
     SchemaContract {
         title: "VoiceProfile",

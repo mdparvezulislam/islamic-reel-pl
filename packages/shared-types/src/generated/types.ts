@@ -128,6 +128,13 @@ export type PipelineJob = {
   updated_at: string;
 };
 
+export type LocalizedAudioTrack = {
+  lang: string;
+  audio_path: string;
+  localized_title: string;
+  localized_description: string;
+};
+
 export type PlatformMeta = {
   title_bn: string;
   description_bn: string;
@@ -136,7 +143,7 @@ export type PlatformMeta = {
 };
 
 export type PublishBundle = {
-  schema_version: "1.0.0";
+  schema_version: "1.1.0";
   job_id: string;
   hadith_id: string;
   idempotency_key: string;
@@ -163,6 +170,7 @@ export type PublishBundle = {
     facebook: PlatformMeta;
     tiktok?: PlatformMeta;
   };
+  localized_audio_tracks?: Array<LocalizedAudioTrack>;
   bridge: {
     mode: "webhook" | "cli" | "manual";
     webhook_url?: string | null;
@@ -174,8 +182,15 @@ export type PublishBundle = {
   created_at: string;
 };
 
+export type CritiqueCategoryScore = {
+  score: number;
+  visual_evidence: string;
+  frame_refs?: Array<string>;
+  fix_suggestion?: string | null;
+};
+
 export type QaReport = {
-  schema_version: "1.0.0";
+  schema_version: "1.1.0";
   report_id: string;
   job_id: string;
   frames_checked: number;
@@ -192,6 +207,30 @@ export type QaReport = {
   render_fps: number;
   qa_sheet_cache_path?: string | null;
   qa_thumb_vault_path?: string | null;
+  independent_critique?: {
+    critic_agent_id: string;
+    contact_sheet_path: string;
+    style_bible_path: string;
+    pass_threshold: number;
+    scores: {
+      visual_fidelity: CritiqueCategoryScore;
+      lighting_atmosphere: CritiqueCategoryScore;
+      bangla_arabic_typography: CritiqueCategoryScore;
+      camera_composition: CritiqueCategoryScore;
+      motion_timing: CritiqueCategoryScore;
+      vfx_particles: CritiqueCategoryScore;
+      pacing_retention: CritiqueCategoryScore;
+      hadith_clarity_grounding: CritiqueCategoryScore;
+      islamic_ethics_compliance: CritiqueCategoryScore;
+      reference_badge_grade_source: CritiqueCategoryScore;
+    };
+    min_category_score: number;
+    average_score: number;
+    blocking_categories: Array<string>;
+    verdict: "PASS" | "NEEDS_FIX" | "BLOCKED";
+    summary_notes?: string | null;
+    reviewed_at: string;
+  };
   passed: boolean;
   failures?: Array<string>;
   created_at: string;
@@ -333,8 +372,8 @@ export const SCHEMA_MANIFEST: readonly SchemaManifestEntry[] = [
     "id": "https://islamic-reel-pl.local/schemas/publish_bundle.schema.json",
     "title": "PublishBundle",
     "file": "publish_bundle.schema.json",
-    "schemaVersion": "1.0.0",
-    "sha256": "6ae4d52a6e1e0067d6317b9e2c776e1ac6f090e2a07aee4992a4963043a9434c",
+    "schemaVersion": "1.1.0",
+    "sha256": "a315fd16c911a2af079a1d693fedf7ae476e393b245164327627d6351fd601c5",
     "requiredFields": [
       "schema_version",
       "job_id",
@@ -353,8 +392,8 @@ export const SCHEMA_MANIFEST: readonly SchemaManifestEntry[] = [
     "id": "https://islamic-reel-pl.local/schemas/qa_report.schema.json",
     "title": "QaReport",
     "file": "qa_report.schema.json",
-    "schemaVersion": "1.0.0",
-    "sha256": "029331b684420df424f2e5da24c0dd168f72ddb5c600848546bdfbdbaa812682",
+    "schemaVersion": "1.1.0",
+    "sha256": "2b52ca2f4a543a0b53e13c30179f93cea51a7b84958b89306097e3b73d746b41",
     "requiredFields": [
       "schema_version",
       "report_id",

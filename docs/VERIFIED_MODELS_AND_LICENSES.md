@@ -35,3 +35,17 @@ Verified directly against npm `peerDependencies`:
 - `@react-three/postprocessing`: `2.16.3`
 - `@react-three/fiber`: `8.17.10`
 - `@react-three/drei`: `9.120.4`
+
+## 6. Installed Agent Skills & External Asset License Ledger
+
+| Skill / Asset Source | Repository / URL | License | Installed Scope | Notes / Guardrails |
+|---|---|---|---|---|
+| **`ffmpeg-skill`** | https://github.com/kajisho5/ffmpeg-skill | **MIT** | `.agents/skills/ffmpeg-skill/` | Self-checking local video/audio edit CLI (`ffmpeg-skill` / `npx -y ffmpeg-skill`). Paired with local zero-RAM `workers/py-ai/qa_critic_check.py`. |
+| **`hyperframes` (Core Skills)** | https://github.com/heygen-com/hyperframes | **Apache-2.0** | `.agents/skills/{hyperframes,hyperframes-cli,hyperframes-registry,media-use}/` | **Core Skills only** for HTML/CSS/GSAP kinetic typography & educational diagram scenes. **Excluded:** `reverse-any-video` (Pro feature) & `style-sampling`. |
+| **`remotion-dev/skills`** | https://github.com/remotion-dev/skills | **Remotion License** (free for individuals, non-profits & ≤3-person companies) | `.agents/skills/{remotion-best-practices,remotion-captions,remotion-markup,remotion-maps,remotion-render}/` | Reference patterns for captions, markup, maps & rendering. Daily production keeps using our zero-fee custom Chromium CDP pipe. |
+| **`cloudai-x/threejs-skills`** | https://github.com/cloudai-x/threejs-skills | Open-source skill set | `.agents/skills/threejs-*/` (pre-installed, 18 modules) | **VERSION GUARD:** Docs target `three.js r188`, while `packages/three-vfx-engine` is pinned to **`three@0.170.0`**. Never paste `r171+`/`r188`-only APIs blindly. |
+| **`hadith-video-critic`** | Local (`.agents/skills/hadith-video-critic/`) | Internal | `.agents/skills/hadith-video-critic/` | Independent 10-category critique comparing 16-frame contact sheets against `styles/ISLAMIC_3D_STYLE_BIBLE.md` (`< 8/10` blocks publish). |
+| **Poly Haven Assets** | https://polyhaven.com/ | **CC0 (Public Domain)** | Pre-download offline only (`assets-core/`) | Commercial OK, zero attribution for downloaded files. Live API (`api.polyhaven.com`) requires `User-Agent` + “Powered by Poly Haven” credit if ever streamed. |
+| **Excluded:** `iamcrisb/youtube-to-skill` | — | Broken / missing public repo | **NOT installed** | Verified non-existent publicly; use existing `watch` + `rea-video` skills (or MIT `yfe404/youtube-to-skill` if ever needed later). |
+| **Excluded:** `kie.ai` / Stickman / Roblox Aura / Miko cartoon rigs | — | Paid cloud AI video / wrong aesthetic | **NOT used** | Conflicts with local-only Code-Only Deterministic Engine & Islamic visual ethics lock. Only Miko's **10-category independent critique** pattern was adopted. |
+| **Reference Only:** OpenCode + `deepseek-v4.1-flash-free` | https://opencode.ai | Free client-only promo (200K ctx) | **NOT wired into runtime** | Client-only (external scripts hit `403 FreeTierError`); optional personal fallback editor when Antigravity quota is exhausted. |

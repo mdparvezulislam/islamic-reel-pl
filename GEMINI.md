@@ -11,6 +11,7 @@
 - **Studio UI (`apps/desktop/src/`):** **Vite + React + TypeScript + Tailwind CSS + Zustand** (NO Next.js SSR server). **UI Language:** English default with `en`/`bn` i18n toggle; all Hadith/Script/Preview content is 100% native Bangla/Arabic.
 - **On-Demand Python Worker (`workers/py-ai/`, pinned via `uv.lock`):** Spawned ONLY per task and terminated immediately (`0 MB` idle RAM).
 - **Exact Version Pinning:** Maintain `rust-toolchain.toml`, `"packageManager"` in root `package.json`, `uv.lock`, and **exact pinned versions (no `^`)** for `three` ↔ `postprocessing` ↔ `@react-three/postprocessing` ↔ `@react-three/fiber`.
+- **Three.js `0.170.0` Version Guard:** Installed `.agents/skills/threejs-*` skills document **Three.js `r188`**, whereas `packages/three-vfx-engine` is pinned strictly to **`three@0.170.0`** (due to `postprocessing@6.36.6` `< 0.173.0` and React `18.3.1`). NEVER copy `r171+`/`r188`-only APIs (`HDRLoader`, `RenderPipeline`, WebGPU TSL imports not present in `0.170.0`) into `packages/three-vfx-engine` without upgrading and verifying the full pin matrix.
 
 ---
 
@@ -18,11 +19,11 @@
 All 8 schemas live in `packages/shared-types/schemas/` and MUST declare `"schema_version"` (SemVer, e.g., `"1.0.0"`):
 1. `hadith_record.schema.json` — includes REQUIRED `grade` AND `grade_source` (e.g., `"ইমাম বুখারী"`, `"শাইখ আল-আলবানী"`), source PDF traceability, and verification status (`RAW | VERIFIED | LOCKED`).
 2. `film_timeline.schema.json` — includes per-scene deterministic `seed` and DB-locked badge with `grade` + `grade_source`.
-3. `publish_bundle.schema.json` — includes `idempotency_key` (`SHA-256(hadith_id + angle_hash + platform + format_profile)`).
+3. `publish_bundle.schema.json` (`1.1.0`) — includes `idempotency_key` (`SHA-256(hadith_id + angle_hash + platform + format_profile)`) and optional `localized_audio_tracks[]` (`lang`, `audio_path`, `localized_title`, `localized_description`) so extra-language YouTube audio tracks can reuse identical video renders.
 4. `job.schema.json` — content-addressed stage input/output hashes, stage enum, status, ETA seconds, peak RAM MB, resumable checkpoint pointer.
 5. `approval.schema.json` — human/Telegram approval record, approver timestamp, snapshot hash of script + `hadith_record`, permanent `qa_thumb_vault_path`.
 6. `voice_profile.schema.json` — provider, voice ID, style prompt, chunk pause ms, lexicon version, `-14.0 LUFS`, `-1.0 dBTP`, ambience loop crossfade config.
-7. `qa_report.schema.json` — 16-frame checks (blank frame ratio, Bangla/Arabic text-clip count, console error count, measured LUFS/dBTP, determinism pixel hash, pass/fail).
+7. `qa_report.schema.json` (`1.1.0`) — 16-frame checks (blank frame ratio, Bangla/Arabic text-clip count, console error count, measured LUFS/dBTP, determinism pixel hash, pass/fail) plus optional `independent_critique` (10-category side-by-side contact-sheet review).
 8. `word_timings.schema.json` — Whisper model ID, word-level start/end ms, post-alignment pause offsets (`+400ms` mathematical shift).
 
 **Automated Codegen (`pnpm codegen:types`):** Generates TypeScript types + Zod validators and Rust manifest structs directly from these 8 schemas. NEVER hand-edit generated files under `packages/shared-types/src/generated/`.
@@ -49,11 +50,13 @@ All 8 schemas live in `packages/shared-types/schemas/` and MUST declare `"schema
 
 ---
 
-## 5. 100% Real Hadith Authenticity & Islamic Visual Ethics Lock
+## 5. 100% Real Hadith Authenticity, Code-Only Engine & Islamic Visual Ethics Lock
 - NEVER fabricate or modify `arabic_text`, `bangla_translation`, `hadith_number`, `grade`, or `grade_source`.
 - On-screen Reference Badge MUST inject directly from SQLite and **ALWAYS display `grade_source`** (e.g., `সহীহ (ইমাম বুখারী)` or `সহীহ (শাইখ আল-আলবানী)` — NEVER bare `"সহীহ"`).
 - NEVER depict faces/figures of Prophets (AS) or Companions (RA). Symbolic 3D environments, architecture, light, particles, objects, and calligraphy only.
+- **Code-Only Deterministic Engine:** All video motion, VFX, captions, diagrams, and camera choreography MUST be driven by deterministic, editable code (HTML/CSS/GSAP/SVG, Three.js `0.170.0`, or HyperFrames Core patterns) + vetted local plates / CC0 **Poly Haven** assets. NEVER use paid/cloud AI-video morphing clips or un-animated static screenshots disguised as animation.
 - Bangla & Arabic text MUST render in Chromium HTML/CSS HUD overlay (`Hind Siliguri`, `Li Ador Noirrit`, `Amiri`), NEVER inside WebGL textures.
+- **Independent 10-Category Critique Gate:** Before publishing a final master, a separate critique pass (`.agents/skills/hadith-video-critic/SKILL.md` + `workers/py-ai/qa_critic_check.py`) MUST compare the rendered 16-frame contact sheet side-by-side against `styles/ISLAMIC_3D_STYLE_BIBLE.md` across all 10 categories (`visual_fidelity`, `lighting_atmosphere`, `bangla_arabic_typography`, `camera_composition`, `motion_timing`, `vfx_particles`, `pacing_retention`, `hadith_clarity_grounding`, `islamic_ethics_compliance`, `reference_badge_grade_source`). Any category score **`< 8/10`** blocks publish and triggers a fix pass. **NEVER self-award `10/10` without concrete frame-level visual evidence.**
 
 ---
 

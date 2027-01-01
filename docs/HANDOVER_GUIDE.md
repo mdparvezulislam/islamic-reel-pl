@@ -75,3 +75,21 @@ Every finished job writes an idempotent bundle inside:
 - **Webhook Mode:** Configure `PUBLISHER_WEBHOOK_URL` inside **Settings** (strictly scoped localhost allowed by Tauri CSP).
 - **CLI Mode:** Configure `PUBLISHER_CLI_CMD` inside **Settings**.
 - **Duplicate Protection:** SQLite `publish_attempts` table locks `idempotency_key` so retries never double-post.
+- **Multi-Language Audio Tracks (`publish_bundle.schema.json` v1.1.0):** Optional `localized_audio_tracks[]` lets you attach `en`/`ar`/`ur` dubbed audio & localized metadata to the exact same rendered video frames without re-rendering.
+
+---
+
+## 6. Independent 10-Category QA & Critique Gate (`qa_report.schema.json` v1.1.0)
+Before publishing any final MP4, run the zero-RAM FFmpeg probe + 16-frame contact sheet generator:
+```bash
+workers/py-ai/.venv/bin/python workers/py-ai/qa_critic_check.py \
+  --video "<path/to/final.mp4>" \
+  --out-sheet "<path/to/qa_sheet.png>" \
+  --json-out "<path/to/probe.json>"
+```
+Then score all 10 categories side-by-side against `styles/ISLAMIC_3D_STYLE_BIBLE.md` using `.agents/skills/hadith-video-critic/SKILL.md` and validate:
+```bash
+workers/py-ai/.venv/bin/python workers/py-ai/qa_critic_check.py \
+  --validate-critique "<path/to/critique.json>"
+```
+Any category `< 8/10` blocks publish and triggers a fix pass; `10/10` requires concrete `frame_refs` + visual evidence.
