@@ -140,8 +140,29 @@ def _pick_next_hadiths(count: int) -> list[dict[str, Any]]:
     return picked
 
 
+def _is_already_fully_published(job_id: str) -> bool:
+    try:
+        conn = sqlite3.connect(str(DB_PATH))
+        rows = conn.execute(
+            "SELECT DISTINCT platform FROM publish_attempts WHERE job_id = ? AND status = 'CONFIRMED'",
+            (job_id,),
+        ).fetchall()
+        conn.close()
+        plats = {str(r[0]).lower() for r in rows}
+        return "facebook" in plats and "youtube" in plats
+    except Exception:
+        return False
+
+
 def run_batch(count: int = 10, send_telegram: bool = True, backup_db: bool = True) -> dict[str, Any]:
     count = max(1, min(20, int(count)))
+    existing = read_status()
+    if (
+        existing.get("status") == "RUNNING"
+        and _pid_alive(existing.get("worker_pid"))
+        and int(existing.get("worker_pid") or 0) != os.getpid()
+    ):
+        return {"ok": True, "already_running": True, "status": existing}
     PAUSE_FILE.unlink(missing_ok=True)
     try:
         import daily_planner_10
@@ -202,6 +223,17 @@ def run_batch(count: int = 10, send_telegram: bool = True, backup_db: bool = Tru
 
         hid = h["id"]
         job_id = _job_id_for(hid)
+        if _is_already_fully_published(job_id):
+            state["completed_count"] += 1
+            state["results"].append({
+                "hadith_id": hid,
+                "job_id": job_id,
+                "status": "skipped",
+                "duration_sec": 0.0,
+            })
+            state["last_message"] = f"[{idx}/{len(targets)}] Skipped {job_id} (already published to FB & YT)"
+            _write_status(state)
+            continue
         state["current_hadith_id"] = hid
         state["current_step"] = f"[{idx}/{len(targets)}] Rendering {hid} ({h['book_name_bn']} #{h['hadith_number']})"
         state["last_message"] = state["current_step"]
@@ -220,18 +252,26 @@ def run_batch(count: int = 10, send_telegram: bool = True, backup_db: bool = Tru
             if proc.returncode != 0:
                 raise RuntimeError((proc.stderr or proc.stdout or "render failed")[-300:])
 
+            # `cmd_publish_direct(..., platform="both", mode="live")` already publishes FB + YT + Telegram
+            # in parallel inside ThreadPoolExecutor(max_workers=3) — ZERO duplicate Telegram upload!
+            state["current_step"] = f"[{idx}/{len(targets)}] Publishing {job_id} (FB + YT + TG parallel)…"
+            _write_status(state)
             pub_res = None
+            tg_sent = False
+            tg_note = "skipped"
             try:
                 import studio_ops
                 pub_res = studio_ops.cmd_publish_direct(job_id=job_id, platform="both", mode="live")
+                for pr in (pub_res.get("results") or []):
+                    if pr.get("platform") == "telegram":
+                        tg_sent = pr.get("status") == "published"
+                        tg_note = "sent" if tg_sent else str(pr.get("error") or "tg skipped")
             except Exception as pub_exc:
                 pub_res = {"ok": False, "error": str(pub_exc)[:180]}
+                tg_note = str(pub_exc)[:120]
 
-            tg_sent = False
-            tg_note = ""
-            if send_telegram:
-                state["current_step"] = f"[{idx}/{len(targets)}] Sending {job_id} to Telegram…"
-                _write_status(state)
+            # Fallback single Telegram send ONLY if parallel publish failed before sending TG
+            if send_telegram and not tg_sent:
                 tg_res = telegram_bridge.send_export_bundle_to_telegram(job_id)
                 tg_sent = bool(tg_res.get("ok"))
                 tg_note = "sent" if tg_sent else str(tg_res.get("error") or "tg skipped")
@@ -246,7 +286,7 @@ def run_batch(count: int = 10, send_telegram: bool = True, backup_db: bool = Tru
                 "telegram_sent": tg_sent,
                 "telegram_note": tg_note,
             })
-            state["last_message"] = f"[{idx}/{len(targets)}] Rendered {job_id} ({round(time.time() - t0, 1)}s)"
+            state["last_message"] = f"[{idx}/{len(targets)}] Done {job_id} ({round(time.time() - t0, 1)}s)"
         except Exception as exc:
             state["failed_count"] += 1
             state["results"].append({

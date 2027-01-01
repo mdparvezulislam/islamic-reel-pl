@@ -286,17 +286,27 @@ def build_beats_for_hadith(h: dict[str, Any]) -> list[dict[str, Any]]:
             },
         ], h)
 
-    # Smart 35-55s natural everyday Bangladeshi Bangla beat builder for ANY Hadith!
-    # Scales naturally with Hadith content length — NEVER produces a rushed 15-19s snippet.
+    # Full-Hadith Script Director Agent (dynamic 6–18 beats, 2-pass Coverage Critic + Auto-Refiner!)
+    # NEVER truncates a long Hadith down to a weak 8-beat summary!
+    import hadith_script_agent
+
     arabic_snippet = " ".join(h["arabic_text"].split()[:10])
+    agent_beats, script_metrics = hadith_script_agent.generate_full_hadith_script(
+        h, arabic_snippet=arabic_snippet, use_ai=True
+    )
+    print(
+        f"[script-agent] {h['id']}: {script_metrics['source']} | "
+        f"beats={script_metrics['beat_count']} words={script_metrics['word_count']} | "
+        f"clause_cov={script_metrics['clause_coverage_pct']}% ({script_metrics['covered_clauses']}/{script_metrics['total_clauses']}) | "
+        f"token_cov={script_metrics['token_coverage_pct']}% | est={script_metrics['est_duration_sec']}s",
+        flush=True,
+    )
+    if agent_beats:
+        return _attach_dynamic_visuals(agent_beats, h)
+
     scenes = ["scene1_arch.jpg", "scene3_quill.jpg", "scene2_scale.jpg", "scene4_oasis.jpg"]
     icons = ["book", "quill", "scale_one", "crescent"]
     moods = ["fajr", "maghrib", "emerald_gold", "dawn_finale"]
-
-    expanded_beats = _expand_hadith_with_gemini(h, arabic_snippet)
-    if expanded_beats:
-        return _attach_dynamic_visuals(expanded_beats, h)
-
     spoken_full = str(h.get("spoken_script_bn") or "").strip()
     source_text = spoken_full if spoken_full else simplify_bookish_bangla(h["bangla_translation"])
     cleaned_lines = []
