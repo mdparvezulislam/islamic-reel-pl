@@ -979,8 +979,36 @@ def cmd_publish_direct(
     exp_dir = DATA_DIR / "vault/exports" / safe_job
     mp4 = exp_dir / "video_9x16.mp4"
     bt = exp_dir / "beat_timings.json"
+    # Guard against uploading a file while its render job is still writing frames!
+    prog_file = CACHE_DIR / "job_progress.json"
+    wait_deadline = time.time() + 180.0
+    while time.time() < wait_deadline:
+        try:
+            if prog_file.exists():
+                cur = json.loads(prog_file.read_text(encoding="utf-8"))
+                stage_l = str(cur.get("stage") or "").lower()
+                is_rendering = (
+                    cur.get("active") is True
+                    and cur.get("job_id") == safe_job
+                    and "publish" not in stage_l
+                    and "youtube" not in stage_l
+                    and "facebook" not in stage_l
+                    and "telegram" not in stage_l
+                )
+                if is_rendering and (time.time() - float(cur.get("updated_at") or 0)) < 90:
+                    time.sleep(2.0)
+                    continue
+        except Exception:
+            pass
+        break
     if not mp4.exists():
         raise FileNotFoundError(f"Export MP4 not found: {safe_job}")
+    # Ensure MP4 size is completely stable before opening upload session
+    sz1 = mp4.stat().st_size
+    time.sleep(0.35)
+    sz2 = mp4.stat().st_size
+    if sz1 != sz2 or sz2 < 10_000:
+        raise RuntimeError(f"MP4 still writing ({sz1} -> {sz2} bytes) — please wait a moment and retry publish.")
     meta = json.loads(bt.read_text(encoding="utf-8")) if bt.exists() else {}
     hadith_id = str(meta.get("hadith_id") or safe_job)
     conn = connect_db()

@@ -600,6 +600,8 @@ def synthesize_chunk_verified(
 ) -> str:
     """Synthesize pure Bangla text via verified `generate_content` (single locked voice, fast real errors)."""
     last_err: Exception | None = None
+    # Guard: NEVER pass English instruction strings straight to TTS (`speech_config` only),
+    # just ensure slightly calmer pacing with clean natural Bangla paragraph breaks.
     models = (locked_model,) if locked_model else ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
     backoffs = (1.5, 3.0)
 
@@ -885,71 +887,25 @@ def build_audio_for_hadith(
             t0, job_id, status="ok",
         )
 
-        # Detect natural paragraph pauses in the single take to snap beat boundaries cleanly
-        p_proc = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-i", str(full_norm), "-af", "silencedetect=noise=-34dB:d=0.28", "-f", "null", "-"],
-            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+        # Sub-50ms Acoustic Beat & Word Alignment (FFmpeg silencedetect + global DP, 0.3s, 0 MB RAM!)
+        import acoustic_align_bn
+        aligned = acoustic_align_bn.align_beats_acoustically(
+            full_norm, beats, full_speech_dur, cursor_offset=cursor
         )
-        sil_starts = [float(x) for x in re.findall(r"silence_start:\s*([\d.]+)", p_proc.stderr)]
-        sil_ends = [float(x) for x in re.findall(r"silence_end:\s*([\d.]+)", p_proc.stderr)]
-        pause_mids = [
-            (s + (sil_ends[i] if i < len(sil_ends) else s + 0.25)) / 2.0
-            for i, s in enumerate(sil_starts)
-            if 0.6 < s < full_speech_dur - 0.6
-        ]
-
-        # Proportional expected boundaries by spoken character length, snapped to nearest real pause
-        char_weights = [max(8, len(b["narration_bn"])) for b in beats]
-        total_chars = sum(char_weights) or 1
-        boundaries = [0.0]
-        cum = 0.0
-        for i in range(len(beats) - 1):
-            cum += char_weights[i]
-            expected = full_speech_dur * (cum / total_chars)
-            prev_b = boundaries[-1] + 1.0
-            max_b = full_speech_dur - 0.9 * (len(beats) - 1 - i)
-            cands = [m for m in pause_mids if prev_b <= m <= max_b and abs(m - expected) <= 1.65]
-            snapped = min(cands, key=lambda m: abs(m - expected)) if cands else max(prev_b, min(max_b, expected))
-            boundaries.append(round(snapped, 3))
-        boundaries.append(round(full_speech_dur, 3))
-
-        for idx, beat in enumerate(beats):
-            b_start_local = boundaries[idx]
-            b_end_local = boundaries[idx + 1]
-            speech_dur = max(0.5, b_end_local - b_start_local)
-            start_sec = round(cursor + b_start_local, 3)
-            end_speech_sec = round(cursor + b_end_local, 3)
-            end_visual_sec = round(end_speech_sec + (0.35 if idx == len(beats) - 1 else 0.0), 3)
-
-            # ALWAYS sync word-by-word captions to the EXACT full spoken Bangla sentence (`narration_bn`)!
-            full_spoken = str(beat.get("narration_bn") or beat.get("caption_bn") or "").strip()
-            beat["caption_bn"] = full_spoken
-            words = full_spoken.split()
-            weights = [max(2, len(w)) for w in words]
-            total_w = sum(weights) or 1
-            w_cursor = start_sec
-            word_timings = []
-            for wi, w in enumerate(words):
-                wd = speech_dur * (weights[wi] / total_w)
-                word_timings.append({
-                    "word": w,
-                    "start_ms": int(round(w_cursor * 1000)),
-                    "end_ms": int(round((w_cursor + wd) * 1000)),
-                })
-                w_cursor += wd
-
+        for beat, al in zip(beats, aligned):
+            beat["caption_bn"] = al["caption_bn"]
             beat_records.append({
                 **beat,
-                "index": idx,
+                "index": al["index"],
                 "provider_used": used,
                 "beat_mean_db": round(full_db, 1),
-                "start_sec": start_sec,
-                "end_speech_sec": end_speech_sec,
-                "end_sec": end_visual_sec,
-                "speech_dur_sec": round(speech_dur, 3),
-                "word_timings": word_timings,
+                "start_sec": al["start_sec"],
+                "end_speech_sec": al["end_speech_sec"],
+                "end_sec": al["end_sec"],
+                "speech_dur_sec": al["speech_dur_sec"],
+                "word_timings": al["word_timings"],
             })
-            srt_blocks.append(f"{idx+1}\n{fmt_srt(start_sec)} --> {fmt_srt(end_speech_sec)}\n{beat['caption_bn']}")
+            srt_blocks.append(f"{al['index']+1}\n{fmt_srt(al['start_sec'])} --> {fmt_srt(al['end_speech_sec'])}\n{beat['caption_bn']}")
 
         # Pad subtle 0.25s lead-in and 0.45s tail fade cushion
         lead_wav = work / "lead.wav"

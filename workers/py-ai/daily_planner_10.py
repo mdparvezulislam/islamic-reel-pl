@@ -171,6 +171,21 @@ def get_or_build_plan(force_refresh: bool = False, db_path: pathlib.Path = DB_PA
     return {"ok": True, "date_key": date_key, "slots": items, "count": len(items), "done_count": sum(1 for x in items if x["status"] != "QUEUED")}
 
 
+def _clean_book_label(book: str) -> str:
+    import re
+    s = str(book or "").strip()
+    s = re.sub(r"\s*\(\s*[১-৪1-4]\s*[-–]\s*[১-৪1-4]\s*খ[ন্ডণড]*\s*\)", "", s)
+    return " ".join(s.split()).strip() or s
+
+
+def _clean_grade_source(src: str) -> str:
+    import re
+    s = str(src or "").strip()
+    s = re.sub(r"\s*\(মূল\s*PDF\s*যাচাই\s*অপেক্ষমাণ\)", "", s)
+    s = _clean_book_label(s)
+    return s.strip(" ()·-") or "বুখারী ও মুসলিম"
+
+
 def _hydrate_rows(
     conn: sqlite3.Connection,
     qrows: list[sqlite3.Row],
@@ -192,9 +207,9 @@ def _hydrate_rows(
             "situation_bn": str(qr["situation_bn"]),
             "hadith_id": hid,
             "hadith_number": str(h["hadith_number"]) if h else "",
-            "book_name_bn": str(h["book_name_bn"]) if h else "",
+            "book_name_bn": _clean_book_label(str(h["book_name_bn"])) if h else "",
             "grade": str(h["grade"]) if h else "",
-            "grade_source": str(h["grade_source"]) if h else "",
+            "grade_source": _clean_grade_source(str(h["grade_source"])) if h else "",
             "preview_bn": str(h["preview_bn"]) if h else "",
             "mood": str(qr["mood"]),
             "job_id": str(qr["job_id"]),

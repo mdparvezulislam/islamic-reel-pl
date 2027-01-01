@@ -238,18 +238,23 @@ def publish_facebook_reel(
         if not video_id:
             raise RuntimeError("Facebook did not return video_id")
 
-        # Phase 2: streamed binary upload (zero full-file RAM copy!)
-        with mp4_path.open("rb") as fh:
-            r2 = client.post(
-                upload_url,
-                headers={
-                    "Authorization": f"OAuth {page_token}",
-                    "offset": "0",
-                    "file_size": str(file_size),
-                    "Content-Type": "application/octet-stream",
-                },
-                content=fh,
-            )
+        # Phase 2: immutable snapshot upload (prevents 'Too little data for declared Content-Length'!)
+        payload = mp4_path.read_bytes()
+        file_size = len(payload)
+        if file_size < 10_000:
+            raise RuntimeError(f"MP4 too small or incomplete ({file_size} bytes) — wait for render to finish.")
+        r2 = client.post(
+            upload_url,
+            headers={
+                "Authorization": f"OAuth {page_token}",
+                "offset": "0",
+                "file_size": str(file_size),
+                "Content-Type": "application/octet-stream",
+                "Content-Length": str(file_size),
+            },
+            content=payload,
+        )
+        del payload
         _raise_with_body(r2, "Facebook upload")
 
         # Phase 3: finish & publish
@@ -359,8 +364,11 @@ def publish_youtube_short(
         _raise_with_body(tok_resp, "YouTube OAuth")
         access_token = tok_resp.json()["access_token"]
 
+        payload = mp4_path.read_bytes()
+        file_size = len(payload)
+        if file_size < 10_000:
+            raise RuntimeError(f"MP4 too small or incomplete ({file_size} bytes) — wait for render to finish.")
         meta = build_youtube_metadata(title_bn, description_bn, hashtags or ["Hadith", "IslamicShorts", "BanglaHadith"])
-        file_size = mp4_path.stat().st_size
         init_resp = client.post(
             "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status",
             headers={
@@ -374,12 +382,12 @@ def publish_youtube_short(
         _raise_with_body(init_resp, "YouTube init")
         upload_loc = init_resp.headers["Location"]
 
-        with mp4_path.open("rb") as fh:
-            up_resp = client.put(
-                upload_loc,
-                headers={"Content-Type": "video/mp4", "Content-Length": str(file_size)},
-                content=fh,
-            )
+        up_resp = client.put(
+            upload_loc,
+            headers={"Content-Type": "video/mp4", "Content-Length": str(file_size)},
+            content=payload,
+        )
+        del payload
         _raise_with_body(up_resp, "YouTube upload")
         vid_id = str(up_resp.json().get("id") or "")
 

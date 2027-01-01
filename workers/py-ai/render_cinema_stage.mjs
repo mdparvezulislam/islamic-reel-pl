@@ -174,12 +174,14 @@ async function main() {
       "-c:a", "aac", "-ar", "48000", "-ac", "2", "-b:a", "192k"
     );
   }
+  const finalOut = path.resolve(opts.out);
+  const tmpOut = finalOut.replace(/\.mp4$/i, "") + ".tmp.mp4";
   ffArgs.push(
     "-c:v", "h264_videotoolbox",
     "-pix_fmt", "yuv420p",
     "-b:v", opts.bitrate,
     "-movflags", "+faststart",
-    path.resolve(opts.out)
+    tmpOut
   );
 
   const chrome = spawn(chromeBin, [
@@ -254,6 +256,7 @@ async function main() {
     await new Promise((res, rej) =>
       ffmpeg.on("close", (code) => (code === 0 ? res() : rej(new Error(`ffmpeg exit ${code}: ${ffErr.slice(-300)}`))))
     );
+    fs.renameSync(tmpOut, finalOut);
     const consoleErrors = cdp.consoleErrors.slice();
     cdp.close();
 
