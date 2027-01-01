@@ -174,6 +174,31 @@ def score_script_coverage(orig_bn: str, beats: list[dict[str, Any]]) -> dict[str
     }
 
 
+def pick_core_arabic_matn(arabic_text: str, max_words: int = 12) -> str:
+    """Extracts the core prophetic Arabic statement (verbatim!) while skipping narrator chains
+    regardless of Arabic harakat Unicode ordering (`\u0651\u064e` vs `\u064e\u0651`)."""
+    raw = " ".join(str(arabic_text or "").split())
+    if not raw:
+        return ""
+    words = raw.split()
+    diacritics_re = re.compile(r"[\u064B-\u065F\u0670\u0640]")
+    plain_words = [diacritics_re.sub("", w).strip(":،؛.»«\"'") for w in words]
+    # Find the end of the narrator chain (last `وسلم` or `صلى الله عليه وسلم` or `قال:` within the first 28 words)
+    cut_idx = -1
+    limit = min(len(plain_words), 28)
+    for i in range(limit):
+        pw = plain_words[i]
+        if pw == "وسلم":
+            cut_idx = i + 1
+            if cut_idx < len(plain_words) and plain_words[cut_idx] in ("قال", "يقول", "فقال"):
+                cut_idx += 1
+        elif pw in ("قال", "يقول") and i >= 5 and cut_idx == -1:
+            cut_idx = i + 1
+    if cut_idx != -1 and len(words) - cut_idx >= 4:
+        return " ".join(words[cut_idx : cut_idx + max_words]).strip(" :،-«»\"'")
+    return " ".join(words[:max_words])
+
+
 def _strip_code_fence(s: str) -> str:
     t = s.strip()
     if t.startswith("```"):
@@ -184,31 +209,43 @@ def _strip_code_fence(s: str) -> str:
 def _call_gemini_json(prompt: str, label: str) -> list[dict[str, Any]] | None:
     import gemini_pool
 
-    if not gemini_pool.get_keys():
-        return None
-    try:
-        from google import genai
-    except Exception:
-        return None
-
-    for model_name in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.7-flash"):
+    if gemini_pool.get_keys():
         try:
-            def _gen(api_key_val: str, _m=model_name):
-                c = genai.Client(api_key=api_key_val)
-                return c.models.generate_content(
-                    model=_m,
-                    contents=prompt,
-                    config={"response_mime_type": "application/json"},
-                )
-
-            resp = gemini_pool.run_with_rotation(_gen, label=f"{label}:{model_name}")
-            if resp and getattr(resp, "text", None):
-                parsed = json.loads(_strip_code_fence(resp.text))
-                arr = parsed if isinstance(parsed, list) else parsed.get("beats") or []
-                if isinstance(arr, list) and len(arr) >= 4:
-                    return arr
+            from google import genai
         except Exception:
-            continue
+            genai = None  # type: ignore[assignment]
+
+        if genai is not None:
+            for model_name in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.7-flash"):
+                try:
+                    def _gen(api_key_val: str, _m=model_name):
+                        c = genai.Client(api_key=api_key_val)
+                        return c.models.generate_content(
+                            model=_m,
+                            contents=prompt,
+                            config={"response_mime_type": "application/json"},
+                        )
+
+                    resp = gemini_pool.run_with_rotation(_gen, label=f"{label}:{model_name}")
+                    if resp and getattr(resp, "text", None):
+                        parsed = json.loads(_strip_code_fence(resp.text))
+                        arr = parsed if isinstance(parsed, list) else parsed.get("beats") or []
+                        if isinstance(arr, list) and len(arr) >= 4:
+                            return arr
+                except Exception:
+                    continue
+
+    # Optional free backup chain: Groq -> OpenRouter (`:free`), silent no-op if unconfigured
+    try:
+        import llm_backup
+
+        backup_parsed = llm_backup.generate_json(prompt, label=f"script-backup:{label}")
+        if backup_parsed is not None:
+            arr = backup_parsed if isinstance(backup_parsed, list) else backup_parsed.get("beats") or []
+            if isinstance(arr, list) and len(arr) >= 4:
+                return arr
+    except Exception:
+        pass
     return None
 
 
@@ -282,9 +319,18 @@ def _deterministic_full_fallback(h: dict[str, Any], arabic_snippet: str) -> list
     short_book = clean_spoken_book_name(str(h.get("book_name_bn") or "রিয়াদুস সালেহীন"))
     narrator = fix_honorific_gender(clean_spoken_book_name(str(h.get("narrator_bn") or "")))
     clauses = extract_hadith_clauses(str(h.get("bangla_translation") or ""))
+    # Build a grounded hook from the real first content clause instead of generic filler
+    hook_lead = fix_honorific_gender(simplify_bookish_bangla(clauses[0])) if clauses else ""
+    if len(hook_lead) > 105:
+        hook_lead = hook_lead[:105].rsplit(" ", 1)[0] + "—"
+    intro_hook = (
+        f"একবার ভেবে দেখুন—{hook_lead} {short_book}-এর এই পূর্ণাঙ্গ হাদিসটি মন দিয়ে শুনুন।"
+        if hook_lead
+        else f"{short_book}-এর {h.get('hadith_number', '')} নম্বর হাদিসের এই পুরো শিক্ষাটি আজ সহজভাবে জেনে নিই।"
+    )
     raw_beats: list[dict[str, Any]] = [
         {
-            "narration_bn": f"{short_book}-এর এই গুরুত্বপূর্ণ হাদিসটা আমাদের সবার জীবনের জন্য সরাসরি একটি বড় শিক্ষা—শেষ পর্যন্ত মন দিয়ে শুনুন।",
+            "narration_bn": intro_hook,
             "pill": f"{short_book} · হাদিস {h.get('hadith_number', '')}",
         },
         {
@@ -409,14 +455,172 @@ def generate_full_hadith_script(
     return beats, metrics
 
 
+def ensure_backup_table(conn: sqlite3.Connection) -> None:
+    """Stores original `spoken_script_bn` before any automated full-Hadith upgrade (zero data loss)."""
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS spoken_script_backups (
+            backup_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            hadith_id TEXT NOT NULL,
+            old_script_bn TEXT,
+            old_coverage_pct REAL,
+            new_coverage_pct REAL,
+            new_source TEXT,
+            backed_up_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.commit()
+
+
+def audit_existing_scripts(
+    db_path: pathlib.Path,
+    min_coverage: float = 85.0,
+    limit: int | None = None,
+    hadith_ids: list[str] | None = None,
+) -> dict[str, Any]:
+    """Audits existing `hadiths.spoken_script_bn` rows without mutating SQLite."""
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    sql = "SELECT id, hadith_number, book_name_bn, bangla_translation, spoken_script_bn FROM hadiths WHERE TRIM(COALESCE(bangla_translation, '')) != ''"
+    params: list[Any] = []
+    if hadith_ids:
+        placeholders = ",".join("?" for _ in hadith_ids)
+        sql += f" AND id IN ({placeholders})"
+        params.extend(hadith_ids)
+    sql += " ORDER BY sort_order ASC, id ASC"
+    if limit:
+        sql += " LIMIT ?"
+        params.append(limit)
+    rows = conn.execute(sql, params).fetchall()
+    conn.close()
+
+    weak_rows: list[dict[str, Any]] = []
+    passing = 0
+    for r in rows:
+        orig = str(r["bangla_translation"] or "")
+        scr = str(r["spoken_script_bn"] or "").strip()
+        if not scr:
+            weak_rows.append({"id": r["id"], "hadith_number": r["hadith_number"], "coverage_pct": 0.0, "reason": "missing"})
+            continue
+        cov = score_script_coverage(orig, [{"narration_bn": scr}])
+        if (
+            cov["clause_coverage_pct"] < min_coverage
+            or cov["filler_hits"]
+            or cov["book_leak"]
+        ):
+            weak_rows.append({
+                "id": r["id"],
+                "hadith_number": r["hadith_number"],
+                "coverage_pct": cov["clause_coverage_pct"],
+                "orig_words": len(orig.split()),
+                "script_words": len(scr.split()),
+                "filler_hits": cov["filler_hits"],
+                "book_leak": cov["book_leak"],
+            })
+        else:
+            passing += 1
+    return {
+        "total_checked": len(rows),
+        "passing": passing,
+        "needs_upgrade": len(weak_rows),
+        "min_coverage": min_coverage,
+        "sample_weak": weak_rows[:20],
+        "all_weak_ids": [w["id"] for w in weak_rows],
+    }
+
+
+def upgrade_existing_scripts(
+    db_path: pathlib.Path,
+    hadith_ids: list[str] | None = None,
+    limit: int = 10,
+    min_coverage: float = 85.0,
+    use_ai: bool = True,
+    dry_run: bool = False,
+) -> dict[str, Any]:
+    """Upgrades incomplete/old `spoken_script_bn` rows to 100% full-Hadith scripts with backup.
+    NEVER touches `arabic_text`, `bangla_translation`, `hadith_number`, `grade`, or `grade_source`.
+    """
+    from datetime import datetime, timezone
+
+    audit = audit_existing_scripts(db_path, min_coverage=min_coverage, hadith_ids=hadith_ids)
+    targets = audit["all_weak_ids"][:limit] if limit > 0 else audit["all_weak_ids"]
+    if dry_run or not targets:
+        return {"dry_run": dry_run, "audit": audit, "planned_targets": targets, "upgraded": []}
+
+    conn = sqlite3.connect(str(db_path))
+    conn.row_factory = sqlite3.Row
+    ensure_backup_table(conn)
+    upgraded: list[dict[str, Any]] = []
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    for hid in targets:
+        row = conn.execute("SELECT * FROM hadiths WHERE id = ? LIMIT 1", (hid,)).fetchone()
+        if not row:
+            continue
+        h = dict(row)
+        old_scr = str(h.get("spoken_script_bn") or "").strip()
+        old_cov = score_script_coverage(str(h.get("bangla_translation") or ""), [{"narration_bn": old_scr}])["clause_coverage_pct"] if old_scr else 0.0
+        arabic_snip = " ".join(str(h.get("arabic_text") or "").split()[:10])
+        beats, metrics = generate_full_hadith_script(h, arabic_snip, use_ai=use_ai)
+        new_scr = "\n\n".join(str(b["narration_bn"]).strip() for b in beats if str(b.get("narration_bn") or "").strip())
+        if metrics["clause_coverage_pct"] < old_cov and old_cov > 0:
+            continue
+
+        conn.execute(
+            """
+            INSERT INTO spoken_script_backups (hadith_id, old_script_bn, old_coverage_pct, new_coverage_pct, new_source, backed_up_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (hid, old_scr, old_cov, metrics["clause_coverage_pct"], metrics["source"], now_iso),
+        )
+        conn.execute(
+            "UPDATE hadiths SET spoken_script_bn = ? WHERE id = ?",
+            (new_scr, hid),
+        )
+        conn.commit()
+        upgraded.append({
+            "id": hid,
+            "old_coverage_pct": old_cov,
+            "new_coverage_pct": metrics["clause_coverage_pct"],
+            "beat_count": metrics["beat_count"],
+            "word_count": metrics["word_count"],
+            "est_duration_sec": metrics["est_duration_sec"],
+            "source": metrics["source"],
+        })
+
+    conn.close()
+    return {
+        "dry_run": False,
+        "upgraded_count": len(upgraded),
+        "upgraded": upgraded,
+        "remaining_weak_estimate": max(0, audit["needs_upgrade"] - len(upgraded)),
+    }
+
+
 def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["test"])
-    ap.add_argument("--id", required=True)
+    ap = argparse.ArgumentParser(description="Full-Hadith Script Director & Existing-Script Upgrader")
+    ap.add_argument("cmd", choices=["test", "audit", "upgrade"])
+    ap.add_argument("--id", help="Single hadith ID for `test`")
+    ap.add_argument("--ids", help="Comma-separated hadith IDs for `audit`/`upgrade`")
+    ap.add_argument("--limit", type=int, default=10, help="Max weak scripts to upgrade (0 = all)")
+    ap.add_argument("--min-coverage", type=float, default=85.0)
     ap.add_argument("--offline", action="store_true")
+    ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
     db = pathlib.Path.home() / "Library/Application Support/com.projuktilabs.islamic-reel-pl/vault/hadith_studio.db"
+    id_list = [x.strip() for x in (args.ids or "").split(",") if x.strip()] or None
+
+    if args.cmd == "audit":
+        print(json.dumps(audit_existing_scripts(db, min_coverage=args.min_coverage, hadith_ids=id_list), ensure_ascii=False, indent=2))
+        return
+    if args.cmd == "upgrade":
+        print(json.dumps(upgrade_existing_scripts(db, hadith_ids=id_list, limit=args.limit, min_coverage=args.min_coverage, use_ai=not args.offline, dry_run=args.dry_run), ensure_ascii=False, indent=2))
+        return
+
+    if not args.id:
+        ap.error("--id is required for `test`")
     conn = sqlite3.connect(str(db))
     conn.row_factory = sqlite3.Row
     row = conn.execute("SELECT * FROM hadiths WHERE id = ? LIMIT 1", (args.id,)).fetchone()

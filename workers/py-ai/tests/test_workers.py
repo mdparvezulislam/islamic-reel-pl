@@ -160,7 +160,7 @@ class TestScriptWriterAndGrounding(unittest.TestCase):
 class TestVoiceMaster(unittest.TestCase):
     def test_load_real_lexicon_and_apply(self) -> None:
         lex = voice_master.load_lexicon()
-        self.assertEqual(lex["version"], "1.0.0")
+        self.assertEqual(lex["version"], "2.0.0")
         processed, applied = voice_master.apply_lexicon("রাসূলুল্লাহ সা. বুখারী শরীফে বলেছেন।", lex)
         self.assertIn("সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম", processed)
         self.assertIn("বু-খা-রী", processed)

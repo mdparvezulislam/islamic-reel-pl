@@ -36,19 +36,30 @@ LIVE_SCENE_SVGS: list[dict[str, Any]] = [
     {"id": "live_sea_swell", "title_bn": "শান্ত সমুদ্রের মৃদু ঢেউ", "title_en": "Calm Sea Horizon Swell", "themes": ["sabr", "forgiveness_mercy", "nature_water"]},
     {"id": "live_candle_aura", "title_bn": "প্রদীপের উষ্ণ আলোকবৃত্ত", "title_en": "Warm Candle Aura Rings", "themes": ["niyyah", "family_neighbor", "ramadan_night"]},
     {"id": "live_mandala_halo", "title_bn": "অষ্টকোণী জ্যামিতিক আলোকমণ্ডল", "title_en": "Rotating Sacred Mandala", "themes": ["universal_sanctuary", "salah_quran", "halal_justice"]},
+    # 10 New Style-Bible Natural Atmospheric Layers (v2 — total 30!)
+    {"id": "live_moon_crescent_halo", "title_bn": "রাতের বাঁকা চাঁদ ও নূরের বলয়", "title_en": "Crescent Moon Lunar Halo", "themes": ["ramadan_night", "niyyah", "tawbah"]},
+    {"id": "live_fireflies_grove", "title_bn": "বাগানে ভাসমান সোনালী জোনাকি", "title_en": "Drifting Sanctuary Fireflies", "themes": ["sadaqah", "family_neighbor", "forgiveness_mercy"]},
+    {"id": "live_mosque_dome_silhouette", "title_bn": "দিগন্তে গম্বুজ ও মিনারের আলোকরেখা", "title_en": "Dawn Dome Horizon Outline", "themes": ["salah_quran", "hajj_haram", "universal_sanctuary"]},
+    {"id": "live_floating_ash_gold", "title_bn": "উর্ধ্বমুখী সোনালী আলোককণা", "title_en": "Rising Golden Light Embers", "themes": ["niyyah", "akhirah_time", "ramadan_night"]},
+    {"id": "live_sunbeam_dust_veils", "title_bn": "আঁড়াআঁড়ি ভোরের সূর্যরশ্মি স্তর", "title_en": "Diagonal Volumetric Sunbeams", "themes": ["knowledge_path", "tawbah", "universal_sanctuary"]},
+    {"id": "live_ripple_concentric", "title_bn": "অজুর ফোয়ারায় প্রশান্ত পানির বৃত্ত", "title_en": "Concentric Ablution Ripples", "themes": ["nature_water", "salah_quran", "tawbah"]},
+    {"id": "live_desert_dunes_parallax", "title_bn": "মরুভূমির দ্বিস্তর বালির ঢেউ", "title_en": "Parallax Sandstone Dunes", "themes": ["sabr", "hajj_haram", "akhirah_time"]},
+    {"id": "live_starlight_meteor", "title_bn": "তারকারাজির মাঝে আলোর ঝলক", "title_en": "Twilight Shooting Star", "themes": ["ramadan_night", "akhirah_time", "knowledge_path"]},
+    {"id": "live_hanging_beads_sway", "title_bn": "মৃদু দোদুল্যমান তাসবিহ ও পিতলের ঝিলিক", "title_en": "Swaying Dhikr Bead Arcs", "themes": ["salah_quran", "family_neighbor", "truth_amanah"]},
+    {"id": "live_wheat_breeze", "title_bn": "বাতাসে দোদুল্যমান সোনালী ফসলের শিষ", "title_en": "Golden Harvest Breeze", "themes": ["sadaqah", "halal_justice", "nature_water"]},
 ]
 
-# Maps fx_preset / themes -> live scene SVG overlay id
+# Maps fx_preset / themes -> live scene SVG overlay id (rotates across all 30!)
 FX_TO_LIVE_SVG: dict[str, list[str]] = {
-    "god_rays": ["live_mashrabiya_shadow", "live_horizon_flare", "live_golden_ribbon", "live_arch_vignette"],
-    "water_ripple": ["live_water_caustics", "live_dew_sparkles", "live_sea_swell"],
-    "rain_drops": ["live_rain_curtain", "live_water_caustics", "live_mist_layers"],
-    "flame_flicker": ["live_candle_aura", "live_lantern_chain", "live_golden_ribbon"],
-    "sand_drift": ["live_desert_wind", "live_falling_leaves", "live_horizon_flare"],
-    "mist_dawn": ["live_mist_layers", "live_dawn_clouds", "live_distant_birds"],
-    "star_twinkle": ["live_star_constellation", "live_lantern_chain", "live_compass_rays"],
-    "leaf_breeze": ["live_olive_branches", "live_falling_leaves", "live_palm_fronds", "live_dew_sparkles"],
-    "sanctuary_glow": ["live_mandala_halo", "live_arch_vignette", "live_golden_ribbon"],
+    "god_rays": ["live_sunbeam_dust_veils", "live_mashrabiya_shadow", "live_horizon_flare", "live_golden_ribbon", "live_arch_vignette", "live_mosque_dome_silhouette"],
+    "water_ripple": ["live_ripple_concentric", "live_water_caustics", "live_dew_sparkles", "live_sea_swell"],
+    "rain_drops": ["live_rain_curtain", "live_ripple_concentric", "live_water_caustics", "live_mist_layers"],
+    "flame_flicker": ["live_candle_aura", "live_floating_ash_gold", "live_lantern_chain", "live_hanging_beads_sway", "live_golden_ribbon"],
+    "sand_drift": ["live_desert_dunes_parallax", "live_desert_wind", "live_falling_leaves", "live_horizon_flare"],
+    "mist_dawn": ["live_mist_layers", "live_dawn_clouds", "live_distant_birds", "live_mosque_dome_silhouette", "live_sunbeam_dust_veils"],
+    "star_twinkle": ["live_moon_crescent_halo", "live_star_constellation", "live_starlight_meteor", "live_lantern_chain", "live_compass_rays"],
+    "leaf_breeze": ["live_olive_branches", "live_fireflies_grove", "live_wheat_breeze", "live_falling_leaves", "live_palm_fronds", "live_dew_sparkles"],
+    "sanctuary_glow": ["live_mandala_halo", "live_mosque_dome_silhouette", "live_arch_vignette", "live_hanging_beads_sway", "live_golden_ribbon"],
 }
 
 
@@ -90,6 +101,16 @@ def _static_preview_svg(svg_id: str) -> str:
         "live_sea_swell": '<g fill="none" stroke="rgba(160,224,208,0.20)" stroke-width="2.4"><path d="M0 1140 Q270 1100 540 1140 T1080 1140"/><path d="M0 1220 Q270 1180 540 1220 T1080 1220"/></g>',
         "live_candle_aura": '<g transform="translate(540 720)" fill="none" stroke="rgba(255,212,126,0.22)" stroke-width="2"><circle r="110"/><circle r="190"/><circle r="280"/></g>',
         "live_mandala_halo": '<g transform="translate(540 440)" fill="none" stroke="rgba(244,206,126,0.18)" stroke-width="1.6"><rect x="-180" y="-180" width="360" height="360"/><rect x="-180" y="-180" width="360" height="360" transform="rotate(45)"/><circle r="240"/></g>',
+        "live_moon_crescent_halo": '<g transform="translate(540 320)"><circle r="130" fill="none" stroke="rgba(255,238,188,0.16)" stroke-width="1.5"/><path d="M22 -58 A62 62 0 1 0 22 58 A48 48 0 1 1 22 -58 Z" fill="rgba(255,238,186,0.42)"/></g>',
+        "live_fireflies_grove": '<g fill="rgba(255,234,158,0.52)"><circle cx="220" cy="760" r="5"/><circle cx="780" cy="640" r="4"/><circle cx="480" cy="880" r="3.6"/><circle cx="840" cy="960" r="4.8"/></g>',
+        "live_mosque_dome_silhouette": '<g fill="none" stroke="rgba(246,214,136,0.24)" stroke-width="2.2"><path d="M120 1240 H960"/><path d="M360 1240 Q540 940 720 1240"/><line x1="250" y1="1240" x2="250" y2="960"/><line x1="830" y1="1240" x2="830" y2="960"/></g>',
+        "live_floating_ash_gold": '<g fill="rgba(255,214,120,0.46)"><circle cx="320" cy="980" r="3.2"/><circle cx="560" cy="840" r="4.2"/><circle cx="720" cy="700" r="2.8"/><circle cx="430" cy="610" r="3.5"/></g>',
+        "live_sunbeam_dust_veils": '<g fill="url(#lv-gold)" opacity="0.26"><polygon points="80,0 260,0 640,1480 420,1480"/><polygon points="520,0 710,0 1040,1480 860,1480"/></g>',
+        "live_ripple_concentric": '<g transform="translate(540 1120)" fill="none" stroke="rgba(182,232,216,0.26)" stroke-width="2"><ellipse rx="140" ry="34"/><ellipse rx="250" ry="60"/><ellipse rx="360" ry="86"/></g>',
+        "live_desert_dunes_parallax": '<g fill="none" stroke="rgba(246,204,132,0.22)" stroke-width="2.4"><path d="M0 1120 Q280 1020 580 1120 T1080 1090"/><path d="M0 1220 Q360 1140 720 1220 T1080 1190"/></g>',
+        "live_starlight_meteor": '<line x1="220" y1="180" x2="540" y2="380" stroke="url(#lv-gold)" stroke-width="2.6" stroke-linecap="round"/><circle cx="540" cy="380" r="4" fill="rgba(255,248,218,0.85)"/>',
+        "live_hanging_beads_sway": '<g fill="none" stroke="rgba(246,214,136,0.24)" stroke-width="1.8"><path d="M360 0 Q540 240 720 0"/><path d="M220 0 Q540 310 860 0" stroke-dasharray="5 9"/></g>',
+        "live_wheat_breeze": '<g stroke="rgba(238,200,118,0.28)" stroke-width="2.4" fill="none" stroke-linecap="round"><path d="M90 1920 Q120 1680 180 1520"/><path d="M160 1920 Q180 1720 240 1580"/><path d="M990 1920 Q950 1680 890 1520"/></g>',
     }
     body = shapes.get(svg_id, shapes["live_mandala_halo"])
     return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 1920" width="1080" height="1920">{defs}{body}</svg>\n'
@@ -265,6 +286,93 @@ function renderLiveSceneSvg(kind, t, ax, ay) {
       return `<g transform="translate(${gx.toFixed(1)} ${gy.toFixed(1)})" fill="none" stroke="rgba(255,212,126,0.15)" stroke-width="1.6">
         <circle r="${(100 + Math.sin(t*3.1)*12).toFixed(1)}"/><circle r="${(185 + Math.cos(t*2.4)*18).toFixed(1)}" opacity="0.65"/><circle r="${(270 + s1*20).toFixed(1)}" opacity="0.35"/>
       </g>`;
+    case 'live_moon_crescent_halo': {
+      const pulse = 1 + 0.08 * s1;
+      return `<g transform="translate(540 310)">
+        <circle r="${(124 * pulse).toFixed(1)}" fill="none" stroke="rgba(255,238,188,0.14)" stroke-width="1.5"/>
+        <circle r="${(178 * (2 - pulse)).toFixed(1)}" fill="none" stroke="rgba(255,238,188,0.08)" stroke-width="1.2" stroke-dasharray="6 10"/>
+        <path d="M22 -58 A62 62 0 1 0 22 58 A48 48 0 1 1 22 -58 Z" fill="rgba(255,240,192,0.34)"/>
+      </g>`;
+    }
+    case 'live_fireflies_grove': {
+      let s = '';
+      for (let i = 0; i < 12; i++) {
+        const fx = 120 + ((i * 89) % 840) + Math.sin(t * (0.45 + (i % 4) * 0.12) + i) * 62;
+        const fy = 460 + ((i * 113) % 760) + Math.cos(t * (0.38 + (i % 3) * 0.14) + i * 1.3) * 44;
+        const op = 0.16 + 0.36 * Math.abs(Math.sin(t * 1.15 + i * 0.9));
+        s += `<circle cx="${fx.toFixed(1)}" cy="${fy.toFixed(1)}" r="${(2.6 + (i % 3) * 1.1).toFixed(1)}" fill="rgba(255,234,158,${op.toFixed(2)})"/>`;
+      }
+      return s;
+    }
+    case 'live_mosque_dome_silhouette': {
+      const sheen = 0.14 + 0.05 * s1;
+      return `<g fill="none" stroke="rgba(246,214,136,${sheen.toFixed(3)})" stroke-width="2">
+        <path d="M80 1240 H1000"/>
+        <path d="M350 1240 Q540 ${(940 + s1 * 4).toFixed(1)} 730 1240"/>
+        <line x1="230" y1="1240" x2="230" y2="950"/><line x1="850" y1="1240" x2="850" y2="950"/>
+        <circle cx="540" cy="924" r="7" fill="rgba(255,238,184,${(sheen + 0.08).toFixed(3)})"/>
+      </g>`;
+    }
+    case 'live_floating_ash_gold': {
+      let s = '';
+      for (let i = 0; i < 14; i++) {
+        const y = 1480 - ((t * (28 + (i % 5) * 8) + i * 120) % 1280);
+        const x = 140 + ((i * 77) % 800) + Math.sin(t * 0.8 + i) * 34;
+        const op = Math.max(0.05, Math.min(0.42, (y - 200) / 1000 * 0.4));
+        s += `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(1.8 + (i % 3) * 0.9).toFixed(1)}" fill="rgba(255,214,120,${op.toFixed(2)})"/>`;
+      }
+      return s;
+    }
+    case 'live_sunbeam_dust_veils': {
+      const sway = s1 * 28;
+      return `<g fill="rgba(255,234,178,0.065)">
+        <polygon points="${(80 + sway).toFixed(1)},0 ${(270 + sway).toFixed(1)},0 ${(660 + sway * 1.4).toFixed(1)},1520 ${(420 + sway * 1.4).toFixed(1)},1520"/>
+        <polygon points="${(500 - sway * 0.8).toFixed(1)},0 ${(700 - sway * 0.8).toFixed(1)},0 ${(1020 - sway).toFixed(1)},1520 ${(820 - sway).toFixed(1)},1520"/>
+      </g>`;
+    }
+    case 'live_ripple_concentric': {
+      let s = '';
+      for (let i = 0; i < 4; i++) {
+        const ph = (t * 0.28 + i * 0.25) % 1;
+        const rx = 50 + ph * 340;
+        const ry = rx * 0.24;
+        const op = (1 - ph) * 0.26;
+        s += `<ellipse cx="${gx.toFixed(1)}" cy="${(Math.max(980, gy)).toFixed(1)}" rx="${rx.toFixed(1)}" ry="${ry.toFixed(1)}" fill="none" stroke="rgba(182,232,216,${op.toFixed(3)})" stroke-width="2"/>`;
+      }
+      return s;
+    }
+    case 'live_desert_dunes_parallax':
+      return `<g fill="none" stroke="rgba(246,204,132,0.16)" stroke-width="2.2">
+        <path d="M-40 ${(1110 + s1 * 8).toFixed(1)} Q${(260 + s1 * 24).toFixed(1)} 1015 ${(580 + s1 * 18).toFixed(1)} 1110 T1120 1085"/>
+        <path d="M-40 ${(1210 - c1 * 6).toFixed(1)} Q${(360 - c1 * 22).toFixed(1)} 1135 ${(720 - c1 * 16).toFixed(1)} 1210 T1120 1190"/>
+      </g>`;
+    case 'live_starlight_meteor': {
+      const ph = (t * 0.14) % 1;
+      if (ph > 0.35) return '';
+      const p = ph / 0.35;
+      const x2 = 160 + p * 680;
+      const y2 = 120 + p * 310;
+      const x1 = x2 - 140;
+      const y1 = y2 - 64;
+      const op = Math.sin(p * Math.PI) * 0.55;
+      return `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}" stroke="rgba(255,244,202,${op.toFixed(2)})" stroke-width="2.4" stroke-linecap="round"/>
+              <circle cx="${x2.toFixed(1)}" cy="${y2.toFixed(1)}" r="3.4" fill="rgba(255,250,226,${op.toFixed(2)})"/>`;
+    }
+    case 'live_hanging_beads_sway': {
+      const sw = s1 * 12;
+      return `<g fill="none" stroke="rgba(246,214,136,0.18)" stroke-width="1.6">
+        <path d="M320 0 Q${(540 + sw).toFixed(1)} 230 760 0"/>
+        <path d="M180 0 Q${(540 + sw * 1.4).toFixed(1)} 300 900 0" stroke-dasharray="5 9"/>
+      </g>`;
+    }
+    case 'live_wheat_breeze': {
+      const sw = s1 * 18;
+      return `<g stroke="rgba(238,200,118,0.20)" stroke-width="2.4" fill="none" stroke-linecap="round">
+        <path d="M70 1920 Q${(110 + sw).toFixed(1)} 1690 ${(175 + sw * 1.5).toFixed(1)} 1520"/>
+        <path d="M140 1920 Q${(170 + sw * 0.8).toFixed(1)} 1730 ${(235 + sw * 1.2).toFixed(1)} 1580"/>
+        <path d="M1010 1920 Q${(965 - sw).toFixed(1)} 1690 ${(895 - sw * 1.5).toFixed(1)} 1520"/>
+      </g>`;
+    }
     default:
       return `<g transform="translate(540 440) rotate(${(t * 4.5).toFixed(2)})" fill="none" stroke="rgba(244,206,126,0.12)" stroke-width="1.5">
         <rect x="-175" y="-175" width="350" height="350"/><rect x="-175" y="-175" width="350" height="350" transform="rotate(45)"/><circle r="235" stroke-dasharray="6 12"/>

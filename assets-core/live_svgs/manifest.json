@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "count": 20,
+  "count": 30,
   "layers": [
     {
       "id": "live_olive_branches",
@@ -199,6 +199,106 @@
         "universal_sanctuary",
         "salah_quran",
         "halal_justice"
+      ]
+    },
+    {
+      "id": "live_moon_crescent_halo",
+      "title_bn": "রাতের বাঁকা চাঁদ ও নূরের বলয়",
+      "title_en": "Crescent Moon Lunar Halo",
+      "themes": [
+        "ramadan_night",
+        "niyyah",
+        "tawbah"
+      ]
+    },
+    {
+      "id": "live_fireflies_grove",
+      "title_bn": "বাগানে ভাসমান সোনালী জোনাকি",
+      "title_en": "Drifting Sanctuary Fireflies",
+      "themes": [
+        "sadaqah",
+        "family_neighbor",
+        "forgiveness_mercy"
+      ]
+    },
+    {
+      "id": "live_mosque_dome_silhouette",
+      "title_bn": "দিগন্তে গম্বুজ ও মিনারের আলোকরেখা",
+      "title_en": "Dawn Dome Horizon Outline",
+      "themes": [
+        "salah_quran",
+        "hajj_haram",
+        "universal_sanctuary"
+      ]
+    },
+    {
+      "id": "live_floating_ash_gold",
+      "title_bn": "উর্ধ্বমুখী সোনালী আলোককণা",
+      "title_en": "Rising Golden Light Embers",
+      "themes": [
+        "niyyah",
+        "akhirah_time",
+        "ramadan_night"
+      ]
+    },
+    {
+      "id": "live_sunbeam_dust_veils",
+      "title_bn": "আঁড়াআঁড়ি ভোরের সূর্যরশ্মি স্তর",
+      "title_en": "Diagonal Volumetric Sunbeams",
+      "themes": [
+        "knowledge_path",
+        "tawbah",
+        "universal_sanctuary"
+      ]
+    },
+    {
+      "id": "live_ripple_concentric",
+      "title_bn": "অজুর ফোয়ারায় প্রশান্ত পানির বৃত্ত",
+      "title_en": "Concentric Ablution Ripples",
+      "themes": [
+        "nature_water",
+        "salah_quran",
+        "tawbah"
+      ]
+    },
+    {
+      "id": "live_desert_dunes_parallax",
+      "title_bn": "মরুভূমির দ্বিস্তর বালির ঢেউ",
+      "title_en": "Parallax Sandstone Dunes",
+      "themes": [
+        "sabr",
+        "hajj_haram",
+        "akhirah_time"
+      ]
+    },
+    {
+      "id": "live_starlight_meteor",
+      "title_bn": "তারকারাজির মাঝে আলোর ঝলক",
+      "title_en": "Twilight Shooting Star",
+      "themes": [
+        "ramadan_night",
+        "akhirah_time",
+        "knowledge_path"
+      ]
+    },
+    {
+      "id": "live_hanging_beads_sway",
+      "title_bn": "মৃদু দোদুল্যমান তাসবিহ ও পিতলের ঝিলিক",
+      "title_en": "Swaying Dhikr Bead Arcs",
+      "themes": [
+        "salah_quran",
+        "family_neighbor",
+        "truth_amanah"
+      ]
+    },
+    {
+      "id": "live_wheat_breeze",
+      "title_bn": "বাতাসে দোদুল্যমান সোনালী ফসলের শিষ",
+      "title_en": "Golden Harvest Breeze",
+      "themes": [
+        "sadaqah",
+        "halal_justice",
+        "nature_water"
       ]
     }
   ]

@@ -169,16 +169,28 @@ def _attach_dynamic_visuals(beats: list[dict[str, Any]], h: dict[str, Any]) -> l
             )
         # ALWAYS sync on-screen Bangla captions verbatim to spoken narration (zero mismatch!)
         b["caption_bn"] = str(b.get("narration_bn") or b.get("caption_bn") or "").strip()
-        # Calm slow stately camera drift (zero dizzying wobble)
-        z_in = (i % 2 == 0)
-        b["cam"] = {
-            "z0": 1.03 if z_in else 1.11,
-            "z1": 1.11 if z_in else 1.03,
-            "x0": -0.008 if (i % 3 == 0) else (0.008 if i % 3 == 1 else 0.0),
-            "x1": 0.006 if (i % 3 == 0) else (-0.006 if i % 3 == 1 else 0.0),
-            "y0": 0.006 if z_in else -0.006,
-            "y1": -0.006 if z_in else 0.006,
-        }
+        # Style-Bible 6 Camera Grammar Presets (deterministic, calm, zero handheld jitter!)
+        if role == "hook" or i == 0:
+            # slow_push_in
+            cam = {"preset": "slow_push_in", "z0": 1.03, "z1": 1.13, "x0": 0.0, "x1": 0.0, "y0": 0.012, "y1": -0.012}
+        elif role == "closing":
+            # static_breathing
+            cam = {"preset": "static_breathing", "z0": 1.08, "z1": 1.05, "x0": 0.0, "x1": 0.0, "y0": -0.004, "y1": 0.004}
+        else:
+            preset_cycle = i % 4
+            if preset_cycle == 0:
+                # arch_reveal_glide
+                cam = {"preset": "arch_reveal_glide", "z0": 1.09, "z1": 1.11, "x0": -0.024, "x1": 0.020, "y0": 0.0, "y1": -0.006}
+            elif preset_cycle == 1:
+                # orbital_hero_arc
+                cam = {"preset": "orbital_hero_arc", "z0": 1.04, "z1": 1.12, "x0": 0.018, "x1": -0.018, "y0": 0.010, "y1": -0.010}
+            elif preset_cycle == 2:
+                # macro_drift_right
+                cam = {"preset": "macro_drift_right", "z0": 1.14, "z1": 1.16, "x0": -0.028, "x1": 0.028, "y0": -0.008, "y1": 0.006}
+            else:
+                # zenith_crane_down
+                cam = {"preset": "zenith_crane_down", "z0": 1.12, "z1": 1.05, "x0": 0.0, "x1": 0.0, "y0": -0.022, "y1": 0.014}
+        b["cam"] = cam
     return beats
 
 
@@ -290,7 +302,7 @@ def build_beats_for_hadith(h: dict[str, Any]) -> list[dict[str, Any]]:
     # NEVER truncates a long Hadith down to a weak 8-beat summary!
     import hadith_script_agent
 
-    arabic_snippet = " ".join(h["arabic_text"].split()[:10])
+    arabic_snippet = hadith_script_agent.pick_core_arabic_matn(h.get("arabic_text", ""), max_words=12)
     agent_beats, script_metrics = hadith_script_agent.generate_full_hadith_script(
         h, arabic_snippet=arabic_snippet, use_ai=True
     )
@@ -447,14 +459,12 @@ def _expand_hadith_with_ollama(h: dict[str, Any], arabic_snippet: str) -> list[d
 
 
 def _expand_hadith_with_gemini(h: dict[str, Any], arabic_snippet: str) -> list[dict[str, Any]] | None:
-    """Expands Hadith into 6-8 natural everyday Bangladeshi Bangla beats using Gemini Key Pool rotation."""
+    """Expands Hadith into 6-8 natural everyday Bangladeshi Bangla beats using Gemini Key Pool rotation
+    with optional Groq -> OpenRouter (`:free`) backup."""
     import gemini_pool
 
     load_env_local()
-    if not gemini_pool.get_keys():
-        return None
     try:
-        from google import genai
         from spoken_bangla_style import SPOKEN_BANGLA_SYSTEM_RULES
 
         short_book = clean_spoken_book_name(h["book_name_bn"])
@@ -473,32 +483,48 @@ def _expand_hadith_with_gemini(h: dict[str, Any], arabic_snippet: str) -> list[d
             f"মূল বাংলা অনুবাদ: {h['bangla_translation']}\n"
             f"সংরক্ষিত সহজ খসড়া: {h.get('spoken_script_bn') or ''}\n"
         )
-        resp = None
+        arr: Any = None
         last_err: Exception | None = None
-        for model_name in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.7-flash"):
+        if gemini_pool.get_keys():
             try:
-                def _gen(api_key_val: str, _m=model_name):
-                    c = genai.Client(api_key=api_key_val)
-                    return c.models.generate_content(
-                        model=_m,
-                        contents=prompt,
-                        config={"response_mime_type": "application/json"},
-                    )
-                resp = gemini_pool.run_with_rotation(_gen, label=f"beat-expand:{model_name}")
-                if resp and getattr(resp, "text", None):
-                    break
+                from google import genai
+                resp = None
+                for model_name in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.7-flash"):
+                    try:
+                        def _gen(api_key_val: str, _m=model_name):
+                            c = genai.Client(api_key=api_key_val)
+                            return c.models.generate_content(
+                                model=_m,
+                                contents=prompt,
+                                config={"response_mime_type": "application/json"},
+                            )
+                        resp = gemini_pool.run_with_rotation(_gen, label=f"beat-expand:{model_name}")
+                        if resp and getattr(resp, "text", None):
+                            break
+                    except Exception as exc:
+                        last_err = exc
+                        continue
+                if resp is not None and getattr(resp, "text", None):
+                    raw_text = resp.text.strip()
+                    if raw_text.startswith("```"):
+                        raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text).strip()
+                    arr = json.loads(raw_text)
             except Exception as exc:
                 last_err = exc
-                continue
-        if resp is None or not getattr(resp, "text", None):
-            if last_err:
-                print(f"[beat-expand] Gemini unavailable, using verified SQLite deterministic fallback (never risking 4B hallucination): {last_err}", flush=True)
-            return None
-        raw_text = resp.text.strip()
-        if raw_text.startswith("```"):
-            raw_text = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_text).strip()
-        arr = json.loads(raw_text)
+
+        if arr is None:
+            try:
+                import llm_backup
+
+                backup_parsed = llm_backup.generate_json(prompt, label="beat-expand-backup")
+                if backup_parsed is not None:
+                    arr = backup_parsed if isinstance(backup_parsed, list) else backup_parsed.get("beats")
+            except Exception as exc:
+                last_err = exc
+
         if not isinstance(arr, list) or len(arr) < 5:
+            if last_err:
+                print(f"[beat-expand] Gemini & backup unavailable, using verified SQLite deterministic fallback (never risking 4B hallucination): {last_err}", flush=True)
             return None
         scenes = ["scene1_arch.jpg", "scene1_arch.jpg", "scene3_quill.jpg", "scene2_scale.jpg", "scene2_scale.jpg", "scene3_quill.jpg", "scene4_oasis.jpg", "scene4_oasis.jpg"]
         moods = ["fajr", "fajr_deep", "maghrib", "emerald_gold", "gold_radiance", "emerald_calm", "fajr_oasis", "dawn_finale"]
@@ -601,50 +627,140 @@ def _mark_cooldown(key_label: str, seconds: float) -> None:
         pass
 
 
+DEFAULT_STORYTELLER_STYLE = (
+    "warm, calm, deeply heartfelt Bangladeshi male Islamic scholar (Alim) storytelling voice. "
+    "Natural everyday Dhaka Bangladeshi Bangla cadence, unhurried respectful pacing, soft emotional "
+    "emphasis on key lessons, gentle human breathing pauses, zero robotic monotony, never theatrical or rushed."
+)
+
+
+def _extract_interaction_audio_bytes(interaction: Any) -> tuple[bytes | None, str]:
+    """Extracts raw audio bytes + mime type from `client.interactions.create(...)` response."""
+    out_audio = getattr(interaction, "output_audio", None)
+    if out_audio is not None:
+        raw = getattr(out_audio, "data", None)
+        mime = str(getattr(out_audio, "mime_type", None) or "audio/wav").lower()
+        if raw:
+            data = bytes(raw) if isinstance(raw, (bytes, bytearray)) else base64.b64decode(raw)
+            return data, mime
+    for step in getattr(interaction, "steps", None) or []:
+        if getattr(step, "type", None) == "model_output":
+            for item in getattr(step, "content", None) or []:
+                if getattr(item, "type", None) == "audio" and getattr(item, "data", None):
+                    raw = item.data
+                    mime = str(getattr(item, "mime_type", None) or "audio/wav").lower()
+                    data = bytes(raw) if isinstance(raw, (bytes, bytearray)) else base64.b64decode(raw)
+                    return data, mime
+    return None, "audio/wav"
+
+
+def _write_audio_bytes_to_wav(data: bytes, mime: str, out_wav: pathlib.Path) -> None:
+    if "pcm" in mime or "l16" in mime:
+        pcm = out_wav.with_suffix(".pcm")
+        pcm.write_bytes(data)
+        subprocess.run(
+            ["ffmpeg", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", str(pcm), str(out_wav)],
+            check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        )
+        pcm.unlink(missing_ok=True)
+    else:
+        out_wav.write_bytes(data)
+
+
+def _measure_loudnorm_stats(wav_path: pathlib.Path, pre_filters: str) -> dict[str, float] | None:
+    """Runs FFmpeg loudnorm pass 1 for clean linear 2-pass mastering (-14.0 LUFS, -1.5 dBTP)."""
+    proc = subprocess.run(
+        [
+            "ffmpeg", "-hide_banner", "-i", str(wav_path),
+            "-af", f"{pre_filters},loudnorm=I=-14.0:TP=-1.5:LRA=9:print_format=json",
+            "-f", "null", "-",
+        ],
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+    )
+    match = re.search(r"\{\s*\"input_i\"[\s\S]*?\}", proc.stderr)
+    if not match:
+        return None
+    try:
+        raw = json.loads(match.group(0))
+        return {
+            "input_i": float(raw["input_i"]),
+            "input_tp": float(raw["input_tp"]),
+            "input_lra": float(raw["input_lra"]),
+            "input_thresh": float(raw["input_thresh"]),
+            "target_offset": float(raw["target_offset"]),
+        }
+    except Exception:
+        return None
+
+
 def synthesize_chunk_verified(
     client: Any,
     text: str,
     out_wav: pathlib.Path,
     voice_name: str = "Charon",
     locked_model: str | None = None,
+    style_prompt: str = DEFAULT_STORYTELLER_STYLE,
 ) -> str:
-    """Synthesize pure Bangla text via verified `generate_content` (single locked voice, fast real errors)."""
+    """Synthesize pure Bangla text with `speech_metadata.style` via `interactions.create` (v1beta),
+    falling back seamlessly to `generate_content` (pure transcript only, NEVER spoken English!)."""
     last_err: Exception | None = None
-    # Guard: NEVER pass English instruction strings straight to TTS (`speech_config` only),
-    # just ensure slightly calmer pacing with clean natural Bangla paragraph breaks.
     models = (locked_model,) if locked_model else ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
     backoffs = (1.5, 3.0)
+    plain_text = re.sub(r"\s*<short pause>\s*", "\n\n", text.strip())
 
     for model_id in models:
         for attempt, wait_s in enumerate(backoffs):
             try:
-                # Direct verified `generate_content` call (removed broken `interactions.create(voice=...)` loop!)
-                resp = client.models.generate_content(
-                    model=model_id,
-                    contents=text.strip(),
-                    config={
-                        "response_modalities": ["AUDIO"],
-                        "speech_config": {
-                            "voice_config": {"prebuilt_voice_config": {"voice_name": voice_name}}
+                data: bytes | None = None
+                mime = "audio/wav"
+
+                # Primary path: official Gemini 3.8 `interactions.create` with `speech_metadata.style`
+                # -> warm human emotional Alim delivery WITHOUT speaking English instructions aloud!
+                if hasattr(client, "interactions"):
+                    try:
+                        interaction = client.interactions.create(
+                            model=model_id,
+                            input=[{
+                                "type": "user_input",
+                                "content": [{
+                                    "type": "text",
+                                    "text": text.strip(),
+                                    "annotations": [{
+                                        "type": "speech_metadata",
+                                        "style": style_prompt,
+                                    }],
+                                }],
+                            }],
+                            response_format={"type": "audio"},
+                            generation_config={
+                                "speech_config": [{"voice": voice_name}],
+                            },
+                        )
+                        data, mime = _extract_interaction_audio_bytes(interaction)
+                    except Exception as iexc:
+                        imsg = str(iexc)
+                        if "429" in imsg or "RESOURCE_EXHAUSTED" in imsg or "403" in imsg or "API_KEY_INVALID" in imsg:
+                            raise iexc
+                        print(f"[tts-style] {model_id} interactions fallback to generate_content: {imsg[:110]}", flush=True)
+
+                # Safe fallback: pure Bangla transcript only via `generate_content`
+                if not data:
+                    resp = client.models.generate_content(
+                        model=model_id,
+                        contents=plain_text,
+                        config={
+                            "response_modalities": ["AUDIO"],
+                            "speech_config": {
+                                "voice_config": {"prebuilt_voice_config": {"voice_name": voice_name}}
+                            },
                         },
-                    },
-                )
-                part = resp.candidates[0].content.parts[0]
-                mime = (part.inline_data.mime_type or "").lower()
-                raw = part.inline_data.data
-                data = bytes(raw) if isinstance(raw, (bytes, bytearray)) else base64.b64decode(raw)
-
-                if "pcm" in mime or "l16" in mime:
-                    pcm = out_wav.with_suffix(".pcm")
-                    pcm.write_bytes(data)
-                    subprocess.run(
-                        ["ffmpeg", "-y", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", str(pcm), str(out_wav)],
-                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                     )
-                    pcm.unlink(missing_ok=True)
-                else:
-                    out_wav.write_bytes(data)
+                    part = resp.candidates[0].content.parts[0]
+                    mime = (part.inline_data.mime_type or "").lower()
+                    raw = part.inline_data.data
+                    data = bytes(raw) if isinstance(raw, (bytes, bytearray)) else base64.b64decode(raw)
 
+                _write_audio_bytes_to_wav(data, mime, out_wav)
                 d = probe_duration(out_wav)
                 db = measure_mean_db(out_wav)
                 if d >= 0.4 and db > -38.0:
@@ -654,7 +770,6 @@ def synthesize_chunk_verified(
                 last_err = exc
                 msg = str(exc)
                 print(f"[tts-lock] {model_id}/{voice_name} retry {attempt+1}/{len(backoffs)}: {msg[:130]}", flush=True)
-                # Do NOT waste retries on hard 429 daily quota exhaustion!
                 if "429" in msg or "RESOURCE_EXHAUSTED" in msg or "403" in msg or "API_KEY_INVALID" in msg:
                     raise last_err
             time.sleep(wait_s)
@@ -692,7 +807,7 @@ def build_audio_for_hadith(
     lexicon_rules = load_pronunciation_lexicon()
     beats = build_beats_for_hadith(h)
     script_hash = hashlib.sha256(
-        json.dumps(["bd-gold-v7-steady-paced", voice_name, len(lexicon_rules), [b["narration_bn"] for b in beats]], ensure_ascii=False).encode("utf-8")
+        json.dumps(["bd-gold-v8-human-2pass", voice_name, len(lexicon_rules), [b["narration_bn"] for b in beats]], ensure_ascii=False).encode("utf-8")
     ).hexdigest()[:16]
 
     # Strict cache hit: hash MUST match, MUST be primary gemini-3.8-flash-tts, AND pass trailing-silence check!
@@ -736,7 +851,11 @@ def build_audio_for_hadith(
         # Guarantees 100% identical voice identity across every beat AND gives 10x Free-Tier quota
         # (10 reels/day on flash-lite-tts + 10 reels/day on flash-tts = 20 full reels/day!).
         report_progress(True, 10, "Bangla Voice (1-Pass)", f"Synthesizing all {len(beats)} beats in ONE consistent {voice_name} take", t0, job_id)
-        joined_script = "\n\n".join(
+        joined_script = " <short pause>\n\n".join(
+            apply_lexicon_for_tts(b["narration_bn"], lexicon_rules).strip() for b in beats
+        )
+        # Keep plain Bangla (no `<short pause>` tags) for local IndicF5 / captions
+        joined_script_plain = "\n\n".join(
             apply_lexicon_for_tts(b["narration_bn"], lexicon_rules).strip() for b in beats
         )
         # Read user's saved voice & engine preference from SQLite voice_profiles
@@ -758,7 +877,7 @@ def build_audio_for_hadith(
         if pref_engine in ("indicf5", "banglabox"):
             import indicf5_adapter
             f5_res = indicf5_adapter.synthesize(
-                joined_script, str(full_raw), ref_wav=pref_local_ref,
+                joined_script_plain, str(full_raw), ref_wav=pref_local_ref,
                 progress_job_id=job_id, progress_start_ts=t0, pct_base=10, pct_end=29,
             )
             used = f"indicf5-local:{f5_res.get('ref_used', 'charon_master_ref_clean.wav')}"
@@ -842,7 +961,7 @@ def build_audio_for_hadith(
                         t0, job_id, status="warn", voice_model="indicf5-local (charon_master_ref_clean.wav)",
                     )
                     f5_res = indicf5_adapter.synthesize(
-                        joined_script, str(full_raw), ref_wav=pref_local_ref,
+                        joined_script_plain, str(full_raw), ref_wav=pref_local_ref,
                         progress_job_id=job_id, progress_start_ts=t0, pct_base=15, pct_end=28,
                     )
                     used = f"indicf5-clone:{f5_res.get('ref_used', 'charon_master_ref_clean.wav')}"
@@ -931,23 +1050,43 @@ def build_audio_for_hadith(
         )
         total_dur = probe_duration(voice_dry)
 
-        report_progress(True, 30, "Studio Mastering", "Warm EQ + halal dawn breeze + -14 LUFS / -1.5 dBTP limiter", t0, job_id)
-        amb_fade_out = max(0.5, total_dur - 1.5)
+        report_progress(True, 30, "Studio Mastering", "2-pass linear EQ + de-ess + whisper-soft halal stereo air + -14 LUFS / -1.5 dBTP", t0, job_id)
+        voice_eq_comp = (
+            "highpass=f=72,"
+            "equalizer=f=135:width_type=o:width=1.3:g=2.0,"
+            "equalizer=f=265:width_type=o:width=1.2:g=-1.4,"
+            "equalizer=f=3400:width_type=o:width=1.5:g=1.4,"
+            "equalizer=f=6600:width_type=o:width=1.4:g=-1.8,"
+            "acompressor=threshold=-21dB:ratio=2.4:attack=16:release=175:makeup=1.8"
+        )
+        ln_stats = _measure_loudnorm_stats(voice_dry, voice_eq_comp)
+        if ln_stats is not None:
+            loudnorm_stage = (
+                "loudnorm=I=-14.0:TP=-1.5:LRA=8"
+                f":measured_I={ln_stats['input_i']}"
+                f":measured_TP={ln_stats['input_tp']}"
+                f":measured_LRA={ln_stats['input_lra']}"
+                f":measured_thresh={ln_stats['input_thresh']}"
+                f":offset={ln_stats['target_offset']}"
+                ":linear=true"
+            )
+        else:
+            loudnorm_stage = "loudnorm=I=-14.0:TP=-1.5:LRA=8"
+
+        amb_fade_out = max(0.5, total_dur - 1.6)
+        # Dual subtly decorrelated soft sanctuary air bed (-32 dB equivalent, ZERO harsh mono hiss, ZERO instruments!)
         subprocess.run([
             "ffmpeg", "-y",
             "-i", str(voice_dry),
-            "-f", "lavfi", "-t", f"{total_dur:.3f}", "-i", "anoisesrc=color=pink:amplitude=0.06:r=48000",
+            "-f", "lavfi", "-t", f"{total_dur:.3f}", "-i", "anoisesrc=color=brown:amplitude=0.04:r=48000:seed=11",
+            "-f", "lavfi", "-t", f"{total_dur:.3f}", "-i", "anoisesrc=color=brown:amplitude=0.04:r=48000:seed=29",
             "-filter_complex", (
-                "[0:a]equalizer=f=150:width_type=o:width=1.4:g=2.2,"
-                "equalizer=f=3200:width_type=o:width=1.6:g=1.2,"
-                "acompressor=threshold=-20dB:ratio=2.8:attack=12:release=140:makeup=2,"
-                "pan=stereo|c0=c0|c1=c0[vox];"
-                f"[1:a]lowpass=f=480,highpass=f=70,volume=0.11,"
-                f"afade=t=in:st=0:d=1.2,afade=t=out:st={amb_fade_out:.2f}:d=1.5,"
-                "pan=stereo|c0=c0|c1=c0[amb];"
-                "[vox][amb]amix=inputs=2:duration=first:normalize=0,"
-                "loudnorm=I=-14.0:TP=-1.5:LRA=9,"
-                "alimiter=limit=0.84:attack=3:release=50:level=disabled[aout]"
+                f"[0:a]{voice_eq_comp},pan=stereo|c0=c0|c1=c0[vox];"
+                "[1:a]lowpass=f=320,highpass=f=65,volume=0.055[ambL];"
+                "[2:a]lowpass=f=320,highpass=f=65,volume=0.055[ambR];"
+                f"[ambL][ambR]amerge=inputs=2,afade=t=in:st=0:d=1.4,afade=t=out:st={amb_fade_out:.2f}:d=1.6[amb];"
+                f"[vox][amb]amix=inputs=2:duration=first:normalize=0,{loudnorm_stage},"
+                "alimiter=limit=0.84:attack=3:release=55:level=disabled[aout]"
             ),
             "-map", "[aout]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(out_wav),
         ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

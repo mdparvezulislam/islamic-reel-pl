@@ -24,6 +24,8 @@ cp .env.example .env.local
 ```
 Set your real keys locally (never committed to git):
 - `GEMINI_API_KEY` — Primary script writer + `gemini-3.8-flash-tts` (`bn-BD` male Alim)
+- `GROQ_API_KEY` *(optional free backup)* — Automatic fallback when Gemini keys hit `429` (`openai/gpt-oss-120b` default; silent no-op if blank)
+- `OPENROUTER_API_KEY` *(optional free backup)* — Secondary fallback after Groq (`openrouter/free` auto-router; silent no-op if blank)
 - `ELEVENLABS_API_KEY` *(optional)* — **Uses `eleven_v3` only**
 - `PUBLISHER_WEBHOOK_URL` or `PUBLISHER_CLI_CMD` — Connects `vault/outbox/<job_id>/` to your existing Facebook/YouTube auto-publisher
 - `TELEGRAM_BOT_TOKEN` & `TELEGRAM_CHAT_ID` *(optional)* — 1-Tap Mobile Approval

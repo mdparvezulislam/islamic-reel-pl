@@ -3,6 +3,8 @@ pub fn redact_secrets(input: &str) -> String {
     let mut out = input.to_string();
     for env_key in [
         "GEMINI_API_KEY",
+        "GROQ_API_KEY",
+        "OPENROUTER_API_KEY",
         "ELEVENLABS_API_KEY",
         "TELEGRAM_BOT_TOKEN",
         "PUBLISHER_WEBHOOK_SECRET",

@@ -128,6 +128,15 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
   .scene-layer img {{
     position: absolute; width: 100%; height: 100%; object-fit: cover;
     transform-origin: center center;
+    filter: contrast(1.06) saturate(1.10) brightness(0.96);
+  }}
+
+  /* Subtle deterministic cinema film grain eliminating dark gradient banding */
+  #film-grain {{
+    position: absolute; inset: 0; pointer-events: none; opacity: 0.042;
+    mix-blend-mode: overlay;
+    background-image: radial-gradient(rgba(255,250,235,0.85) 0.7px, transparent 0.7px);
+    background-size: 4px 4px;
   }}
 
   #fx-canvas {{
@@ -141,45 +150,47 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
     background: radial-gradient(ellipse at 50% 42%, rgba(252, 224, 160, 0.34) 0%, rgba(12, 16, 22, 0.22) 100%);
   }}
 
-  /* Balanced cinema gradient scrim — preserves bright natural beauty above & guarantees WCAG AAA captions below */
+  /* Soft, luminous cinema scrim — keeps gorgeous plates visible down to 88% with crisp bottom legibility! */
   .scrim {{
     position: absolute; inset: 0; pointer-events: none;
     background:
       linear-gradient(180deg,
-        rgba(6, 10, 14, 0.56) 0%,
-        rgba(6, 10, 14, 0.14) 15%,
-        rgba(6, 10, 14, 0.00) 40%,
-        rgba(6, 10, 14, 0.18) 54%,
-        rgba(5, 8, 13, 0.68) 68%,
-        rgba(5, 8, 13, 0.88) 82%,
-        rgba(4, 6, 10, 0.96) 100%);
+        rgba(5, 9, 14, 0.44) 0%,
+        rgba(5, 9, 14, 0.06) 14%,
+        rgba(5, 9, 14, 0.00) 52%,
+        rgba(5, 8, 13, 0.22) 66%,
+        rgba(5, 8, 13, 0.56) 78%,
+        rgba(4, 6, 10, 0.78) 91%,
+        rgba(4, 6, 10, 0.90) 100%);
   }}
 
   .vignette {{
     position: absolute; inset: 0; pointer-events: none;
-    background: radial-gradient(ellipse at 50% 38%, transparent 48%, rgba(4, 6, 10, 0.52) 100%);
+    background: radial-gradient(ellipse at 50% 42%, transparent 56%, rgba(4, 6, 10, 0.42) 100%);
   }}
 
   .hud {{
     position: absolute; inset: 0;
     display: flex; flex-direction: column; justify-content: space-between;
-    padding: 112px 60px 282px;
+    padding: 132px 58px 258px;
     pointer-events: none;
   }}
 
-  /* Top DB-locked Reference Badge (always shows grade_source!) */
+  /* Top DB-locked Reference Badge — crisp mobile-legible 28px! (always shows grade_source) */
   .badge-wrap {{
     display: flex; justify-content: center; align-items: center;
     z-index: 5;
   }}
   .badge {{
-    display: inline-flex; align-items: center; gap: 11px;
-    padding: 12px 26px; border-radius: 999px;
-    max-width: 960px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    background: linear-gradient(135deg, rgba(10, 14, 19, 0.90), rgba(6, 9, 13, 0.84));
-    border: 1.5px solid rgba(232, 194, 112, 0.74);
-    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 246, 218, 0.22);
-    color: #FBF1D7; font-size: 21px; font-weight: 600; letter-spacing: 0.01em;
+    display: inline-flex; align-items: center; gap: 13px;
+    padding: 14px 32px; border-radius: 999px;
+    max-width: 964px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    background: linear-gradient(135deg, rgba(10, 15, 22, 0.76), rgba(6, 10, 16, 0.68));
+    backdrop-filter: blur(12px) saturate(1.15);
+    -webkit-backdrop-filter: blur(12px) saturate(1.15);
+    border: 1.6px solid rgba(238, 202, 126, 0.78);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 246, 218, 0.24);
+    color: #FBF1D7; font-size: 27px; font-weight: 700; letter-spacing: 0.01em;
   }}
   .badge .sep {{ opacity: 0.36; color: #E8C270; }}
   .badge .grade {{ color: #7CE6BC; }}
@@ -217,14 +228,14 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
     width: 72px; height: 72px; display: flex; align-items: center; justify-content: center;
   }}
 
-  /* Refined Antique Brass Topic Pill */
+  /* Subtle editorial pill — hides robotic debug tags like "হুক" / "হাদিসের অংশ ১" */
   .pill {{
     display: inline-flex; align-items: center; justify-content: center;
-    padding: 9px 28px; border-radius: 999px;
-    background: linear-gradient(180deg, #F5DA9A 0%, #C99136 100%);
+    padding: 8px 26px; border-radius: 999px;
+    background: linear-gradient(180deg, rgba(245, 218, 154, 0.95) 0%, rgba(201, 145, 54, 0.95) 100%);
     border: 1.2px solid rgba(255, 246, 218, 0.88);
-    color: #1A1205; font-size: 27px; font-weight: 700; line-height: 1.25;
-    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.40), 0 0 22px rgba(214, 162, 68, 0.28);
+    color: #1A1205; font-size: 25px; font-weight: 700; line-height: 1.25;
+    box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36), 0 0 20px rgba(214, 162, 68, 0.24);
     max-width: 900px;
   }}
 
@@ -253,57 +264,63 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
   }}
   .arabic:empty {{ display: none; }}
 
-  /* Crisp, Zero-Collision Editorial Cinema Caption Card (Soft Obsidian Frost Halo) */
+  /* Luminous frosted-glass editorial caption card letting artwork glow subtly behind */
   .caption-panel {{
     width: 100%;
     max-width: 960px;
-    min-height: 176px;
+    min-height: 158px;
     padding: 24px 34px;
-    border-radius: 26px;
-    background: linear-gradient(180deg, rgba(8, 12, 17, 0.78) 0%, rgba(7, 10, 15, 0.88) 100%);
-    border: 1px solid rgba(232, 194, 112, 0.28);
-    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 248, 224, 0.14);
+    border-radius: 28px;
+    background: linear-gradient(180deg, rgba(8, 12, 18, 0.50) 0%, rgba(6, 10, 16, 0.68) 100%);
+    backdrop-filter: blur(14px) saturate(1.18);
+    -webkit-backdrop-filter: blur(14px) saturate(1.18);
+    border: 1.2px solid rgba(242, 208, 134, 0.38);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 248, 224, 0.22);
     display: flex; align-items: center; justify-content: center;
   }}
 
   .subtitle-line {{
     width: 100%;
     display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline;
-    column-gap: 14px; row-gap: 10px;
+    column-gap: 15px; row-gap: 12px;
     font-family: 'HindLocal', sans-serif;
-    font-size: 46px; font-weight: 700; line-height: 1.46;
+    font-size: 50px; font-weight: 700; line-height: 1.44;
     text-align: center;
   }}
 
-  /* ZERO scale overflow, ZERO blur mud, ZERO neighbor overlap! */
+  /* ZERO scale overflow, ZERO blur mud, soft gold underline accent under active word! */
   .word {{
+    position: relative;
     display: inline-block;
-    color: rgba(255, 248, 232, 0.56);
-    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.88);
+    color: rgba(255, 248, 232, 0.54);
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.90);
     transform: translate3d(0, 0, 0);
+    padding-bottom: 3px;
     will-change: color, opacity, transform;
   }}
   .word.spoken {{
     color: #FFFDF6;
     opacity: 1;
-    text-shadow: 0 3px 14px rgba(0, 0, 0, 0.92);
+    text-shadow: 0 3px 14px rgba(0, 0, 0, 0.94);
   }}
   .word.active {{
-    color: #FFE49E;
+    color: #FFE7A6;
     opacity: 1;
     text-shadow:
-      0 0 20px rgba(244, 196, 92, 0.72),
-      0 3px 14px rgba(0, 0, 0, 0.96);
-    transform: translate3d(0, -2.5px, 0);
+      0 0 22px rgba(244, 196, 92, 0.78),
+      0 3px 16px rgba(0, 0, 0, 0.98);
+    transform: translate3d(0, -3px, 0);
+    box-shadow: inset 0 -3px 0 rgba(255, 222, 134, 0.90);
+    border-radius: 2px;
   }}
   .word.upcoming {{
-    color: rgba(255, 246, 224, 0.52);
+    color: rgba(255, 246, 224, 0.50);
     opacity: 0.92;
   }}
 
-  /* Delicate footer progress thread safely above platform UI */
+  /* Delicate footer progress thread with clean breathing room below caption card */
   .footer-wrap {{
-    position: fixed; left: 68px; right: 68px; bottom: 238px;
+    position: fixed; left: 68px; right: 68px; bottom: 202px;
     display: flex; flex-direction: column; align-items: center; gap: 10px;
     z-index: 5;
   }}
@@ -330,6 +347,7 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
   <canvas id="fx-canvas" width="1080" height="1920"></canvas>
   <svg id="live-svg-layer" viewBox="0 0 1080 1920" width="1080" height="1920" style="position:absolute;inset:0;width:1080px;height:1920px;pointer-events:none;"></svg>
   <div id="dissolve-veil"></div>
+  <div id="film-grain"></div>
   <div class="scrim"></div>
   <div class="vignette"></div>
 
@@ -375,7 +393,7 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
 
     <div class="footer-wrap">
       <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
-      <div class="credit">হাদিস মোশন স্টুডিও · islamic-reel-pl</div>
+      <div class="credit">হাদিস মোশন স্টুডিও</div>
     </div>
   </div>
 </div>
@@ -650,6 +668,14 @@ function drawNaturalFX(t, beat) {{
   ctx.restore();
 }}
 
+// Filter out robotic template pills like "হুক" / "বর্ণনা" / "হাদিসের অংশ ১"
+const ROBOTIC_PILL_RE = /^(হুক|রেফারেন্স|বর্ণনা|সমাপনী|হাদিসের অংশ\\s*[০-৯0-9]*|জীবনশিক্ষা|মূল কথা)$/i;
+function cleanDisplayPill(raw) {{
+  const s = String(raw || '').trim();
+  if (!s || ROBOTIC_PILL_RE.test(s)) return '';
+  return s;
+}}
+
 window.__setTime = (t) => {{
   const clamped = Math.max(0, Math.min(TOTAL_DUR, t));
   let idx = BEATS.findIndex(b => clamped >= b.start_sec && clamped < b.end_sec);
@@ -686,13 +712,15 @@ window.__setTime = (t) => {{
     veilEl.style.opacity = '0';
   }}
 
-  // Calm, legible 9-word phrase pages (ZERO erratic jumping, ZERO overlapping words!)
+  // Crisp 8-word mobile-first phrase pages (faster to read, zero overlap, cleaner vertical rhythm!)
   const nowMs = clamped * 1000;
   const allWts = beat.word_timings || [];
-  const WORDS_PER_PAGE = 9;
+  const WORDS_PER_PAGE = 8;
   let activeGlobalIdx = 0;
+  let isSpeakingNow = false;
   for (let i = 0; i < allWts.length; i++) {{
     if (nowMs >= allWts[i].start_ms) activeGlobalIdx = i;
+    if (nowMs >= allWts[i].start_ms && nowMs <= allWts[i].end_ms + 90) isSpeakingNow = true;
   }}
   const pageIdx = Math.floor(activeGlobalIdx / WORDS_PER_PAGE);
   const pageKey = `${{idx}}:${{pageIdx}}`;
@@ -700,8 +728,9 @@ window.__setTime = (t) => {{
   if (pageKey !== activePageKey) {{
     activePageKey = pageKey;
     arabicEl.textContent = beat.arabic || '';
-    if (beat.pill) {{
-      pillEl.textContent = beat.pill;
+    const nicePill = cleanDisplayPill(beat.pill);
+    if (nicePill) {{
+      pillEl.textContent = nicePill;
       pillEl.style.display = 'inline-flex';
     }} else {{
       pillEl.style.display = 'none';
@@ -724,11 +753,15 @@ window.__setTime = (t) => {{
   const alpha = Math.min(fadeIn, fadeOut);
   const rise = (1 - fadeIn) * 14;
 
-  // Medallion gentle breathing + slow sacred geometry rotation
+  // Medallion gentle breathing + subtle voice-synced radiance pulse while speaking
   iconHolder.innerHTML = renderIconSvg(beat.icon, clamped, localT);
   rosette.style.transform = `rotate(${{(clamped * 8.5).toFixed(2)}}deg)`;
   const floatY = Math.sin(clamped * 1.45) * 4.5;
-  medallion.style.transform = `translate3d(0, ${{floatY.toFixed(2)}}px, 0)`;
+  const voicePulse = isSpeakingNow ? (1.018 + 0.016 * Math.sin(clamped * 9.2)) : 1.0;
+  medallion.style.transform = `translate3d(0, ${{floatY.toFixed(2)}}px, 0) scale(${{voicePulse.toFixed(4)}})`;
+  medallion.style.boxShadow = isSpeakingNow
+    ? '0 14px 36px rgba(0, 0, 0, 0.56), 0 0 54px rgba(242, 198, 102, 0.44), inset 0 1.5px 4px rgba(255, 248, 224, 0.36)'
+    : '0 14px 36px rgba(0, 0, 0, 0.56), 0 0 28px rgba(222, 178, 92, 0.22), inset 0 1.5px 4px rgba(255, 248, 224, 0.28)';
   document.getElementById('medallion-stage').style.opacity = alpha.toFixed(3);
 
   pillEl.style.opacity = alpha.toFixed(3);
@@ -802,7 +835,7 @@ def run_render(hadith_id: str = "rs-১১", emit_stdout: bool = True, force_voi
                 "--fps", str(fps),
                 "--width", "1080",
                 "--height", "1920",
-                "--bitrate", "4.2M",
+                "--bitrate", "8.5M",
                 "--job-id", job_id,
                 "--start-ts", f"{t0:.2f}",
             ],

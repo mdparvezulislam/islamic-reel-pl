@@ -152,15 +152,25 @@ def _smart_hashtags(h: dict[str, Any]) -> str:
     return " ".join(p for p in [base, *extras, eng] if p)
 
 
-def _try_gemini_copy(h: dict[str, Any], beats: list[dict[str, Any]]) -> dict[str, str] | None:
-    try:
-        import gemini_pool
-        from google import genai
-    except Exception:
+def _sanitize_copy_payload(parsed: Any) -> dict[str, str] | None:
+    if not isinstance(parsed, dict):
         return None
-    if not gemini_pool.get_keys():
+    title = strip_emojis(str(parsed.get("title") or ""))
+    hook = strip_emojis(str(parsed.get("hook") or ""))
+    body = strip_emojis(str(parsed.get("body") or ""))
+    # Reject stray non-Bangla English leakage inside title/hook (other than #Shorts)
+    title_no_tag = re.sub(r"#\w+", "", title)
+    if re.search(r"[A-Za-z]{2,}", title_no_tag):
         return None
+    # Strip duplicate "first comment" CTA if the model echoed it inside body
+    body = re.sub(r"সম্পূর্ণ\s+আরবি\s+হাদিস[^।\n]*কমেন্টে[^।\n]*[।]?", "", body).strip()
+    body = re.sub(r"[ \t]{2,}", " ", body).strip()
+    if len(title) >= 12 and len(hook) >= 12:
+        return {"title": title[:96], "hook": hook, "body": body}
+    return None
 
+
+def _try_gemini_copy(h: dict[str, Any], beats: list[dict[str, Any]]) -> dict[str, str] | None:
     context_narration = " ".join(str(b.get("narration_bn") or "") for b in beats[:6]).strip()
     prompt = (
         "তুমি একজন দক্ষ ও মার্জিত বাংলাদেশি ইসলামিক কন্টেন্ট এডিটর। নিচের হাদিসটির জন্য Facebook Reels ও YouTube Shorts-এর "
@@ -179,36 +189,44 @@ def _try_gemini_copy(h: dict[str, Any], beats: list[dict[str, Any]]) -> dict[str
         f"হাদিসের মূল অনুবাদ: {str(h.get('bangla_translation') or '')[:450]}\n"
         f"ভিডিওর কথা: {context_narration[:450]}\n"
     )
-    for model_name in ("gemini-3.5-flash-lite", "gemini-3.6-flash"):
-        try:
-            def _call(api_k: str) -> str:
-                client = genai.Client(api_key=api_k)
-                resp = client.models.generate_content(
-                    model=model_name,
-                    contents=prompt,
-                    config={"response_mime_type": "application/json"},
-                )
-                return (getattr(resp, "text", None) or "").strip()
+    try:
+        import gemini_pool
+        from google import genai
+    except Exception:
+        gemini_pool = None  # type: ignore[assignment]
+        genai = None  # type: ignore[assignment]
 
-            raw = gemini_pool.run_with_rotation(_call, label=f"copy:{model_name}")
-            if raw.startswith("```"):
-                raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw).strip()
-            parsed = json.loads(raw)
-            title = strip_emojis(str(parsed.get("title") or ""))
-            hook = strip_emojis(str(parsed.get("hook") or ""))
-            body = strip_emojis(str(parsed.get("body") or ""))
-            # Reject stray non-Bangla English leakage inside title/hook (other than #Shorts)
-            title_no_tag = re.sub(r"#\w+", "", title)
-            has_stray_en = bool(re.search(r"[A-Za-z]{2,}", title_no_tag))
-            if has_stray_en:
+    if gemini_pool is not None and genai is not None and gemini_pool.get_keys():
+        for model_name in ("gemini-3.5-flash-lite", "gemini-3.6-flash"):
+            try:
+                def _call(api_k: str) -> str:
+                    client = genai.Client(api_key=api_k)
+                    resp = client.models.generate_content(
+                        model=model_name,
+                        contents=prompt,
+                        config={"response_mime_type": "application/json"},
+                    )
+                    return (getattr(resp, "text", None) or "").strip()
+
+                raw = gemini_pool.run_with_rotation(_call, label=f"copy:{model_name}")
+                if raw.startswith("```"):
+                    raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw).strip()
+                cleaned = _sanitize_copy_payload(json.loads(raw))
+                if cleaned:
+                    return cleaned
+            except Exception:
                 continue
-            # Strip duplicate "first comment" CTA if the model echoed it inside body
-            body = re.sub(r"সম্পূর্ণ\s+আরবি\s+হাদিস[^।\n]*কমেন্টে[^।\n]*[।]?", "", body).strip()
-            body = re.sub(r"[ \t]{2,}", " ", body).strip()
-            if len(title) >= 12 and len(hook) >= 12:
-                return {"title": title[:96], "hook": hook, "body": body}
-        except Exception:
-            continue
+
+    # Optional free backup chain: Groq -> OpenRouter (`:free`), silent no-op if unconfigured
+    try:
+        import llm_backup
+
+        backup_parsed = llm_backup.generate_json(prompt, label="copy-backup")
+        cleaned = _sanitize_copy_payload(backup_parsed)
+        if cleaned:
+            return cleaned
+    except Exception:
+        pass
     return None
 
 
