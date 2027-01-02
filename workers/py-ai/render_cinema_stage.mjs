@@ -93,21 +93,32 @@ function reportProgress(active, pct, stage, detail, t0Sec, jobId) {
 }
 
 function findChromium() {
+  const envBin = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || process.env.CHROME_BIN;
+  if (envBin && fs.existsSync(envBin)) return envBin;
+
+  // Dynamically scan ms-playwright cache for any installed chromium-* revision
+  const pwRoot = path.join(os.homedir(), "Library/Caches/ms-playwright");
+  if (fs.existsSync(pwRoot)) {
+    try {
+      const dirs = fs.readdirSync(pwRoot).filter((d) => d.startsWith("chromium")).sort().reverse();
+      for (const d of dirs) {
+        const c1 = path.join(pwRoot, d, "chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing");
+        const c2 = path.join(pwRoot, d, "chrome-headless-shell-mac-arm64/chrome-headless-shell");
+        if (fs.existsSync(c1)) return c1;
+        if (fs.existsSync(c2)) return c2;
+      }
+    } catch {}
+  }
+
   const candidates = [
-    path.join(
-      os.homedir(),
-      "Library/Caches/ms-playwright/chromium-1259/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
-    ),
-    path.join(
-      os.homedir(),
-      "Library/Caches/ms-playwright/chromium_headless_shell-1259/chrome-headless-shell-mac-arm64/chrome-headless-shell"
-    ),
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
   ];
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
   }
-  throw new Error("Chromium not found");
+  throw new Error("Chromium not found. Run `pnpm exec playwright install chromium` or install Google Chrome.");
 }
 
 async function waitJson(url, tries = 50) {

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CheckCircle2, KeyRound, Loader2, Plus, RefreshCw, Trash2 } from "lucide-react";
-import { apiUrl } from "../lib/apiBase";
+import { apiFetch } from "../lib/apiBase";
 import { useStudioStore } from "../stores/studioStore";
 import { Pill, SectionTitle, StudioCard } from "./StudioUi";
 
@@ -22,7 +22,7 @@ export function GeminiKeyPoolCard() {
 
   const loadKeys = async () => {
     try {
-      const res = await fetch(apiUrl("/api/gemini/keys"), { cache: "no-store" });
+      const res = await apiFetch("/api/gemini/keys", { cache: "no-store" });
       if (res.ok) {
         const j = await res.json();
         setKeys(j.keys || []);
@@ -41,7 +41,7 @@ export function GeminiKeyPoolCard() {
     if (!newKey.trim()) return;
     setBusy(true);
     try {
-      const res = await fetch(apiUrl("/api/gemini/keys/add"), {
+      const res = await apiFetch("/api/gemini/keys/add", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key: newKey.trim() }),
@@ -63,7 +63,7 @@ export function GeminiKeyPoolCard() {
   const handleRemove = async (index: number) => {
     setBusy(true);
     try {
-      const res = await fetch(apiUrl("/api/gemini/keys/remove"), {
+      const res = await apiFetch("/api/gemini/keys/remove", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ index }),
@@ -82,7 +82,7 @@ export function GeminiKeyPoolCard() {
   const handleTest = async () => {
     setTesting(true);
     try {
-      const res = await fetch(apiUrl("/api/gemini/keys/test"), { method: "POST" });
+      const res = await apiFetch("/api/gemini/keys/test", { method: "POST" });
       const j = await res.json();
       if (j.ok && Array.isArray(j.results)) {
         setKeys(j.results);

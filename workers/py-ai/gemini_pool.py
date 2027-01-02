@@ -56,6 +56,10 @@ def _write_env_updates(updates: dict[str, str]) -> None:
         if k not in seen:
             new_lines.append(f"{k}={v}")
     ENV_PATH.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+    try:
+        os.chmod(ENV_PATH, 0o600)
+    except OSError:
+        pass
     for k, v in updates.items():
         os.environ[k] = v
 

@@ -234,7 +234,9 @@ def _call_gemini_json(prompt: str, label: str) -> list[dict[str, Any]] | None:
             genai = None  # type: ignore[assignment]
 
         if genai is not None:
-            for model_name in ("gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.5-flash", "gemini-3.7-flash"):
+            import model_policy
+
+            for model_name in model_policy.SCRIPT_MODELS_CHAIN:
                 try:
                     def _gen(api_key_val: str, _m=model_name):
                         c = genai.Client(api_key=api_key_val)

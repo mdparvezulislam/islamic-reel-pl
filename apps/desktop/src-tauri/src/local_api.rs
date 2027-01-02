@@ -3,6 +3,9 @@
 //! standalone macOS `.app` bundle has the exact same 100% live SQLite Vault,
 //! scanned PDF proofs, HTTP 206 video/audio streaming, PDF import, and 1-click
 //! rendering as the web dev server.
+//! Hardened: strict Origin allowlist, per-launch bearer token for all mutating
+//! routes, per-request read deadline, and async job queue (202 + job polling)
+//! so long renders never hold the HTTP connection open.
 
 use serde_json::{json, Value};
 use std::collections::HashMap;
@@ -18,6 +21,32 @@ use tokio::process::Command;
 const MAX_JSON_BODY: usize = 4 * 1024 * 1024;
 const MAX_UPLOAD_JSON_BODY: usize = 20 * 1024 * 1024;
 const MAX_PDF_BODY: usize = 120 * 1024 * 1024;
+/// Generous worker timeout for slow AI/OCR routes.
+const RUN_OPS_TIMEOUT_SEC: u64 = 3600;
+/// Short timeout for fast routes (summary, metrics, status checks).
+const RUN_OPS_FAST_TIMEOUT_SEC: u64 = 90;
+/// Per-connection read deadline so a stalled client cannot pin a worker task.
+const CONN_READ_DEADLINE_SEC: u64 = 300;
+/// Finished job files are removed after this many seconds.
+const FINISHED_JOB_TTL_SEC: i64 = 7 * 24 * 3600;
+
+/// Routes allowed without a bearer token (read-only, media streaming, health).
+const PUBLIC_ROUTES: &[&str] = &[
+    "/api/health",
+    "/api/vault/summary",
+    "/api/system/metrics",
+    "/api/models/status",
+    "/api/automation/progress",
+    "/api/automation/status",
+    "/api/indexer/status",
+    "/api/daily-plan",
+    "/api/llm-backup/status",
+    "/api/publish/check",
+    "/api/telegram/status",
+    "/api/scene-plates/",
+    "/api/media/",
+    "/api/pdf-page",
+];
 
 #[derive(Clone)]
 pub struct LocalApiContext {
@@ -25,6 +54,8 @@ pub struct LocalApiContext {
     pub data_dir: PathBuf,
     pub cache_dir: PathBuf,
     pub active_job: Arc<Mutex<Option<String>>>,
+    /// Per-launch secret required by every mutating route (header `X-HMS-Token`).
+    pub api_token: Arc<String>,
 }
 
 impl LocalApiContext {
@@ -57,6 +88,10 @@ impl LocalApiContext {
 
     fn scenes_dir(&self) -> PathBuf {
         self.repo_root.join("assets-core/scenes")
+    }
+
+    fn jobs_dir(&self) -> PathBuf {
+        self.cache_dir.join("jobs")
     }
 }
 
@@ -157,24 +192,44 @@ fn content_type_for(path: &Path) -> &'static str {
 }
 
 fn cors_headers(origin: Option<&str>) -> String {
+    // Strict allowlist: only the Tauri webview and the local Vite dev server.
+    // Anything else (e.g. a malicious webpage trying to drive the loopback API)
+    // gets no CORS header at all, so the browser blocks the request.
     let allow = match origin {
         Some(o)
             if o.starts_with("tauri://")
                 || o.starts_with("http://tauri.localhost")
                 || o.starts_with("https://tauri.localhost")
-                || o.starts_with("http://127.0.0.1")
-                || o.starts_with("http://localhost") =>
+                || o.starts_with("http://127.0.0.1:1420")
+                || o.starts_with("http://localhost:1420") =>
         {
             o
         }
-        _ => "*",
+        _ => return String::new(),
     };
     format!(
         "Access-Control-Allow-Origin: {allow}\r\n\
          Access-Control-Allow-Methods: GET, POST, HEAD, OPTIONS\r\n\
-         Access-Control-Allow-Headers: Content-Type, Range\r\n\
+         Access-Control-Allow-Headers: Content-Type, Range, X-HMS-Token\r\n\
          Access-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges\r\n"
     )
+}
+
+fn is_public_route(pathname: &str) -> bool {
+    PUBLIC_ROUTES
+        .iter()
+        .any(|r| pathname == *r || pathname.starts_with(r))
+}
+
+fn auth_ok(ctx: &LocalApiContext, headers: &HashMap<String, String>, pathname: &str) -> bool {
+    if is_public_route(pathname) {
+        return true;
+    }
+    let supplied = headers
+        .get("x-hms-token")
+        .map(|s| s.trim().to_string())
+        .unwrap_or_default();
+    !ctx.api_token.as_str().is_empty() && supplied == *ctx.api_token
 }
 
 async fn send_bytes(
@@ -312,21 +367,23 @@ async fn send_file_range(
     stream.flush().await
 }
 
-async fn run_ops(ctx: &LocalApiContext, args: &[String]) -> Result<Vec<u8>, String> {
+async fn run_ops_inner(ctx: &LocalApiContext, args: &[String], timeout_sec: u64) -> Result<Vec<u8>, String> {
     let current_path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin:/usr/sbin:/sbin".into());
     let enriched_path = if current_path.contains("/opt/homebrew/bin") {
         current_path
     } else {
         format!("/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:{current_path}")
     };
-    let output = Command::new(ctx.py_bin())
+    let fut = Command::new(ctx.py_bin())
         .env("PATH", enriched_path)
         .arg(ctx.studio_ops())
         .args(args)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .output()
+        .output();
+    let output = tokio::time::timeout(std::time::Duration::from_secs(timeout_sec), fut)
         .await
+        .map_err(|_| format!("Python worker timed out after {timeout_sec}s"))?
         .map_err(|e| format!("Failed to spawn Python worker: {e}"))?;
     if !output.status.success() {
         let raw_err = String::from_utf8_lossy(&output.stderr);
@@ -359,13 +416,22 @@ async fn run_ops(ctx: &LocalApiContext, args: &[String]) -> Result<Vec<u8>, Stri
         } else {
             err
         };
-        return Err(if err.is_empty() {
+        return Err(crate::security::redact_secrets(&if err.is_empty() {
             format!("Worker exited with status {}", output.status)
         } else {
             err
-        });
+        }));
     }
     Ok(output.stdout)
+}
+
+async fn run_ops(ctx: &LocalApiContext, args: &[String]) -> Result<Vec<u8>, String> {
+    run_ops_inner(ctx, args, RUN_OPS_TIMEOUT_SEC).await
+}
+
+/// Fast routes (summary/metrics/status) get a short timeout.
+async fn run_ops_fast(ctx: &LocalApiContext, args: &[String]) -> Result<Vec<u8>, String> {
+    run_ops_inner(ctx, args, RUN_OPS_FAST_TIMEOUT_SEC).await
 }
 
 async fn read_http_request(
@@ -454,21 +520,36 @@ fn json_str(v: &Value, key: &str, default: &str) -> String {
 }
 
 async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Result<()> {
-    let (method, target, headers, body) = match read_http_request(&mut stream).await {
-        Ok(Some(req)) => req,
-        Ok(None) => return Ok(()),
-        Err(e) if e.to_string().contains("PAYLOAD_TOO_LARGE") => {
-            let cors = cors_headers(None);
-            return send_json(
-                &mut stream,
-                "413 Payload Too Large",
-                &cors,
-                &json!({"error": "Uploaded payload exceeds the safety limit."}),
-            )
-            .await;
-        }
-        Err(e) => return Err(e),
-    };
+    // Per-connection read deadline: a stalled client cannot pin a worker task.
+    let read_fut = read_http_request(&mut stream);
+    let (method, target, headers, body) =
+        match tokio::time::timeout(std::time::Duration::from_secs(CONN_READ_DEADLINE_SEC), read_fut)
+            .await
+        {
+            Ok(Ok(Some(req))) => req,
+            Ok(Ok(None)) => return Ok(()),
+            Ok(Err(e)) if e.to_string().contains("PAYLOAD_TOO_LARGE") => {
+                let cors = cors_headers(None);
+                return send_json(
+                    &mut stream,
+                    "413 Payload Too Large",
+                    &cors,
+                    &json!({"error": "Uploaded payload exceeds the safety limit."}),
+                )
+                .await;
+            }
+            Ok(Err(e)) => return Err(e),
+            Err(_) => {
+                let cors = cors_headers(None);
+                return send_json(
+                    &mut stream,
+                    "408 Request Timeout",
+                    &cors,
+                    &json!({"error": "Request read deadline exceeded."}),
+                )
+                .await;
+            }
+        };
     let cors = cors_headers(headers.get("origin").map(|s| s.as_str()));
     if method == "OPTIONS" {
         return send_bytes(&mut stream, "204 No Content", "text/plain", &cors, "", b"", true).await;
@@ -478,6 +559,28 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
     let query = parse_query(qs);
     let is_head = method == "HEAD";
     let range_hdr = headers.get("range").map(|s| s.as_str());
+
+    // Bearer-token gate: every mutating route requires the per-launch token.
+    if !auth_ok(&ctx, &headers, pathname) {
+        return send_json(
+            &mut stream,
+            "401 Unauthorized",
+            &cors,
+            &json!({"error": "Missing or invalid X-HMS-Token for this route."}),
+        )
+        .await;
+    }
+
+    // Health endpoint for the UI / scripts.
+    if method == "GET" && pathname == "/api/health" {
+        return send_json(
+            &mut stream,
+            "200 OK",
+            &cors,
+            &json!({"status": "ok", "token_required": true}),
+        )
+        .await;
+    }
 
     // Static / media file routes
     if (method == "GET" || is_head) && pathname.starts_with("/api/scene-plates/") {
@@ -551,9 +654,54 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
     }
 
     if method == "GET" && pathname == "/api/automation/progress" {
+        // Merge the file-based progress with the in-process heavy-job slot so a
+        // crashed/stale progress file can never report "active" forever.
         let p = ctx.cache_dir.join("job_progress.json");
-        return if let Ok(data) = tokio::fs::read(&p).await {
-            send_bytes(
+        let file_data: Option<Value> = match tokio::fs::read(&p).await {
+            Ok(data) => serde_json::from_slice(&data).ok(),
+            Err(_) => None,
+        };
+        let active_slot = ctx.active_job.lock().ok().and_then(|g| g.clone());
+        let mut payload = file_data.unwrap_or_else(|| json!({}));
+        if payload.get("active").and_then(|v| v.as_bool()).unwrap_or(false)
+            && active_slot.is_none()
+        {
+            // No heavy job actually running: mark idle instead of showing stale progress.
+            payload["active"] = json!(false);
+            payload["stage"] = json!("Idle");
+        }
+        if let Some(slot) = active_slot {
+            payload["active_job"] = json!(slot);
+        }
+        return send_json(&mut stream, "200 OK", &cors, &payload).await;
+    }
+
+    // Async job routes: GET /api/jobs/<id> and GET /api/jobs
+    if method == "GET" && pathname.starts_with("/api/jobs") {
+        let jobs_dir = ctx.jobs_dir();
+        let job_id = pathname.trim_start_matches("/api/jobs/").trim_matches('/');
+        if job_id.is_empty() {
+            // List all jobs (newest first).
+            let mut items: Vec<Value> = Vec::new();
+            if let Ok(mut rd) = tokio::fs::read_dir(&jobs_dir).await {
+                while let Ok(Some(entry)) = rd.next_entry().await {
+                    if let Ok(data) = tokio::fs::read(entry.path()).await {
+                        if let Ok(v) = serde_json::from_slice::<Value>(&data) {
+                            items.push(v);
+                        }
+                    }
+                }
+            }
+            items.sort_by(|a, b| {
+                let ta = a.get("created_at").and_then(|v| v.as_i64()).unwrap_or(0);
+                let tb = b.get("created_at").and_then(|v| v.as_i64()).unwrap_or(0);
+                tb.cmp(&ta)
+            });
+            return send_json(&mut stream, "200 OK", &cors, &json!({"jobs": items})).await;
+        }
+        let job_path = jobs_dir.join(sanitize_name(job_id)).with_extension("json");
+        return match tokio::fs::read(&job_path).await {
+            Ok(data) => send_bytes(
                 &mut stream,
                 "200 OK",
                 "application/json; charset=utf-8",
@@ -562,26 +710,18 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
                 &data,
                 false,
             )
-            .await
-        } else {
-            let active = ctx.active_job.lock().ok().and_then(|g| g.clone());
-            send_json(
+            .await,
+            Err(_) => send_json(
                 &mut stream,
-                "200 OK",
+                "404 Not Found",
                 &cors,
-                &json!({
-                    "active": active.is_some(),
-                    "pct": 0,
-                    "stage": if active.is_some() { "Working" } else { "Idle" },
-                    "detail": active.unwrap_or_default(),
-                    "elapsed_sec": 0
-                }),
+                &json!({"error": "Job not found"}),
             )
-            .await
+            .await,
         };
     }
 
-    // Raw PDF upload route
+    // Raw PDF upload route — heavy (OCR), runs as an async job.
     if method == "POST" && pathname == "/api/books/import-pdf" {
         if body.len() < 100 || !body.starts_with(b"%PDF-") {
             return send_json(
@@ -599,10 +739,11 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
         let pdf_dir = ctx.data_dir.join("vault/books_pdf");
         let _ = tokio::fs::create_dir_all(&pdf_dir).await;
         tokio::fs::write(pdf_dir.join(&safe_name), &body).await?;
+        let label = format!("import-pdf:{safe_name}");
         let args = vec![
             "import-pdf".to_string(),
             "--file".to_string(),
-            safe_name,
+            safe_name.clone(),
             "--title-en".to_string(),
             query.get("titleEn").cloned().unwrap_or_default(),
             "--title-bn".to_string(),
@@ -618,21 +759,7 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
                 .cloned()
                 .unwrap_or_else(|| "scanned".to_string()),
         ];
-        return match run_ops(&ctx, &args).await {
-            Ok(out) => {
-                send_bytes(
-                    &mut stream,
-                    "200 OK",
-                    "application/json; charset=utf-8",
-                    &cors,
-                    "",
-                    &out,
-                    false,
-                )
-                .await
-            }
-            Err(e) => send_json(&mut stream, "500 Internal Server Error", &cors, &json!({"error": e})).await,
-        };
+        return spawn_async_job(&ctx, &args, Some(label), &cors, &mut stream).await;
     }
 
     // JSON / studio_ops routes
@@ -1003,34 +1130,12 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
         }
     };
 
-    if let Some(label) = heavy_label.as_ref() {
-        let busy = {
-            let mut guard = ctx.active_job.lock().unwrap();
-            if let Some(cur) = guard.as_ref() {
-                Some(cur.clone())
-            } else {
-                *guard = Some(label.clone());
-                None
-            }
-        };
-        if let Some(cur) = busy {
-            return send_json(
-                &mut stream,
-                "409 Conflict",
-                &cors,
-                &json!({"error": format!("Busy running: {cur}")}),
-            )
-            .await;
-        }
+    // Long-running routes become async jobs (202 + polling); fast routes stay sync.
+    if heavy_label.is_some() {
+        return spawn_async_job(&ctx, &args, heavy_label, &cors, &mut stream).await;
     }
 
     let res = run_ops(&ctx, &args).await;
-
-    if heavy_label.is_some() {
-        if let Ok(mut guard) = ctx.active_job.lock() {
-            *guard = None;
-        }
-    }
 
     match res {
         Ok(out) => {
@@ -1049,4 +1154,124 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
             send_json(&mut stream, "500 Internal Server Error", &cors, &json!({"error": e})).await
         }
     }
+}
+
+/// Spawns a background worker for a heavy route and immediately returns 202 with
+/// a job id. The client polls `GET /api/jobs/<id>` for progress/result.
+async fn spawn_async_job(
+    ctx: &LocalApiContext,
+    args: &[String],
+    label: Option<String>,
+    cors: &str,
+    stream: &mut TcpStream,
+) -> std::io::Result<()> {
+    let job_id = format!(
+        "job-{}-{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis())
+            .unwrap_or(0),
+        label.as_deref().unwrap_or("task").replace([':', '/', ' '], "-")
+    );
+
+    // Acquire the in-process heavy-job slot; RAII guard releases it on any exit path.
+    let busy = {
+        let mut guard = ctx.active_job.lock().unwrap();
+        if guard.is_some() {
+            guard.clone()
+        } else {
+            *guard = Some(label.clone().unwrap_or_else(|| job_id.clone()));
+            None
+        }
+    };
+    if let Some(cur) = busy {
+        return send_json(
+            stream,
+            "409 Conflict",
+            cors,
+            &json!({"error": format!("Busy running: {cur}")}),
+        )
+        .await;
+    }
+
+    let jobs_dir = ctx.jobs_dir();
+    let _ = tokio::fs::create_dir_all(&jobs_dir).await;
+    let job_path = jobs_dir.join(&job_id).with_extension("json");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let init = json!({
+        "job_id": job_id,
+        "status": "RUNNING",
+        "label": label,
+        "args": args,
+        "created_at": now,
+        "updated_at": now,
+        "result": null,
+        "error": null,
+    });
+    let _ = tokio::fs::write(&job_path, serde_json::to_vec_pretty(&init).unwrap_or_else(|_| "{}".into())).await;
+
+    // Sweep old finished jobs.
+    if let Ok(mut rd) = tokio::fs::read_dir(&jobs_dir).await {
+        while let Ok(Some(entry)) = rd.next_entry().await {
+            if let Ok(meta) = entry.metadata().await {
+                if let Ok(modified) = meta.modified() {
+                    let age = std::time::SystemTime::now()
+                        .duration_since(modified)
+                        .map(|d| d.as_secs() as i64)
+                        .unwrap_or(0);
+                    if age > FINISHED_JOB_TTL_SEC {
+                        let _ = tokio::fs::remove_file(entry.path()).await;
+                    }
+                }
+            }
+        }
+    }
+
+    let ctx_bg = ctx.clone();
+    let job_id_bg = job_id.clone();
+    let job_path_bg = job_path.clone();
+    let args_bg: Vec<String> = args.to_vec();
+    tokio::spawn(async move {
+        let started = std::time::Instant::now();
+        let res = run_ops(&ctx_bg, &args_bg).await;
+        let finished = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs() as i64)
+            .unwrap_or(0);
+        let payload = match res {
+            Ok(out) => json!({
+                "job_id": job_id_bg,
+                "status": "COMPLETED",
+                "created_at": now,
+                "updated_at": finished,
+                "elapsed_sec": started.elapsed().as_secs() as i64,
+                "result": serde_json::from_slice::<Value>(&out).unwrap_or(Value::String(String::from_utf8_lossy(&out).to_string())),
+                "error": null,
+            }),
+            Err(e) => json!({
+                "job_id": job_id_bg,
+                "status": "FAILED",
+                "created_at": now,
+                "updated_at": finished,
+                "elapsed_sec": started.elapsed().as_secs() as i64,
+                "result": null,
+                "error": e,
+            }),
+        };
+        let _ = tokio::fs::write(&job_path_bg, serde_json::to_vec_pretty(&payload).unwrap_or_else(|_| "{}".into())).await;
+        if let Ok(mut guard) = ctx_bg.active_job.lock() {
+            *guard = None;
+        }
+    });
+
+    send_json(
+        stream,
+        "202 Accepted",
+        cors,
+        &json!({"job_id": job_id, "status": "RUNNING", "poll_url": format!("/api/jobs/{job_id}")}),
+    )
+    .await
 }

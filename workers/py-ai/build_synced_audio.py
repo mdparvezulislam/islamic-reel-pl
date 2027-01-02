@@ -702,12 +702,17 @@ def _write_audio_bytes_to_wav(data: bytes, mime: str, out_wav: pathlib.Path) -> 
         out_wav.write_bytes(data)
 
 
-def _measure_loudnorm_stats(wav_path: pathlib.Path, pre_filters: str) -> dict[str, float] | None:
-    """Runs FFmpeg loudnorm pass 1 for clean linear 2-pass mastering (-14.0 LUFS, -1.5 dBTP)."""
+def _measure_loudnorm_stats(
+    wav_path: pathlib.Path,
+    pre_filters: str,
+    target_lufs: float = -14.0,
+    true_peak_dbtp: float = -1.0,
+) -> dict[str, float] | None:
+    """Runs FFmpeg loudnorm pass 1 for clean linear 2-pass mastering (-14.0 LUFS, -1.0 dBTP)."""
     proc = subprocess.run(
         [
             "ffmpeg", "-hide_banner", "-i", str(wav_path),
-            "-af", f"{pre_filters},loudnorm=I=-14.0:TP=-1.5:LRA=9:print_format=json",
+            "-af", f"{pre_filters},loudnorm=I={target_lufs:.1f}:TP={true_peak_dbtp:.1f}:LRA=9:print_format=json",
             "-f", "null", "-",
         ],
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
@@ -791,10 +796,43 @@ def fmt_srt(sec: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d},{mm:03d}"
 
 
+def _load_active_voice_profile(default_voice: str = "Charon") -> dict[str, Any]:
+    """Reads active `voice_profiles` row from SQLite so UI voice selection controls actual renders."""
+    approved_gemini = {"Charon", "Fenrir", "Puck"}
+    cfg: dict[str, Any] = {
+        "profile_id": "default",
+        "engine_preference": "auto",
+        "model_id": "gemini-3.8-flash-tts",
+        "voice_id": default_voice if default_voice in approved_gemini else "Charon",
+        "target_lufs": -14.0,
+        "true_peak_dbtp": -1.0,
+        "pre_lesson_silence_ms": 400,
+        "ambience_gain_db": -24.0,
+        "ambience_crossfade_sec": 2.0,
+    }
+    try:
+        conn = sqlite3.connect(str(DB_PATH))
+        row = conn.execute(
+            "SELECT config_json FROM voice_profiles ORDER BY CASE WHEN profile_id = 'default' THEN 0 ELSE 1 END, updated_at DESC LIMIT 1"
+        ).fetchone()
+        conn.close()
+        if row and row[0]:
+            loaded = json.loads(row[0])
+            if isinstance(loaded, dict):
+                cfg.update({k: v for k, v in loaded.items() if v is not None})
+    except Exception:
+        pass
+    vid = str(cfg.get("voice_id") or "Charon").strip()
+    if vid not in approved_gemini:
+        vid = "Charon"
+    cfg["voice_id"] = vid
+    return cfg
+
+
 def build_audio_for_hadith(
     hadith_id: str = "rs-১১",
     job_id: str = "hadith11_cinema",
-    voice_name: str = "Charon",
+    voice_name: str | None = None,
     force_regen: bool = False,
     start_ts: float | None = None,
 ) -> dict[str, Any]:
@@ -808,25 +846,42 @@ def build_audio_for_hadith(
     timings_json = out_dir / "beat_timings.json"
     srt_path = out_dir / "subtitles_bn.srt"
 
+    vprof = _load_active_voice_profile(voice_name or "Charon")
+    active_voice = voice_name if (voice_name in {"Charon", "Fenrir", "Puck"}) else str(vprof["voice_id"])
+    target_lufs = float(vprof.get("target_lufs", -14.0))
+    true_peak_dbtp = float(vprof.get("true_peak_dbtp", -1.0))
+    pre_lesson_silence_ms = max(0, int(vprof.get("pre_lesson_silence_ms", 400)))
+    pref_engine = str(vprof.get("engine_preference") or "auto").lower()
+
     h = get_hadith_from_db(hadith_id)
     lexicon_rules = load_pronunciation_lexicon()
+    lexicon_hash = hashlib.sha256(
+        json.dumps(lexicon_rules, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()[:12]
     beats = build_beats_for_hadith(h)
     script_hash = hashlib.sha256(
-        json.dumps(["bd-gold-v9-easy-sync", voice_name, len(lexicon_rules), [b["narration_bn"] for b in beats]], ensure_ascii=False).encode("utf-8")
+        json.dumps(
+            [
+                "bd-gold-v10-profile-400ms",
+                active_voice,
+                pref_engine,
+                lexicon_hash,
+                target_lufs,
+                true_peak_dbtp,
+                pre_lesson_silence_ms,
+                [b["narration_bn"] for b in beats],
+            ],
+            ensure_ascii=False,
+        ).encode("utf-8")
     ).hexdigest()[:16]
 
-    # Strict cache hit: hash MUST match, MUST be primary gemini-3.8-flash-tts, AND pass trailing-silence check!
+    # Strict cache hit: hash MUST match, provider must be verified & installed, AND pass trailing-silence check!
     if not force_regen and out_wav.exists() and timings_json.exists():
         try:
             existing = json.loads(timings_json.read_text(encoding="utf-8"))
             used_set = set(existing.get("providers_used") or [])
             used_single = next(iter(used_set)) if len(used_set) == 1 else ""
-            pure_single_gemini = (
-                used_single == "gemini-3.8-flash-tts"
-                or used_single.startswith("indicf5-clone:")
-                or used_single.startswith("indicf5-local:")
-                or used_single.startswith("banglabox-clone:")
-            )
+            pure_single_gemini = used_single in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts")
             if (
                 existing.get("english_prompt_spoken") is False
                 and existing.get("hadith_id") == hadith_id
@@ -834,10 +889,12 @@ def build_audio_for_hadith(
                 and pure_single_gemini
                 and check_trailing_silence(out_wav) < 2.2
             ):
-                report_progress(True, 32, "Audio Cache Hit", f"Verified single-voice ({voice_name}) {existing['duration_sec']}s narration", t0, job_id)
+                report_progress(True, 32, "Audio Cache Hit", f"Verified single-voice ({active_voice}) {existing['duration_sec']}s narration", t0, job_id)
                 return existing
         except Exception:
             pass
+
+    voice_name = active_voice
 
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
@@ -864,19 +921,6 @@ def build_audio_for_hadith(
         joined_script_plain = "\n\n".join(
             apply_lexicon_for_tts(b["narration_bn"], lexicon_rules).strip() for b in beats
         )
-        # Read user's saved voice & engine preference from SQLite voice_profiles
-        pref_engine = "auto"
-        pref_local_ref: str | None = None
-        try:
-            _pc = sqlite3.connect(str(DB_PATH))
-            _prow = _pc.execute("SELECT config_json FROM voice_profiles WHERE profile_id = 'default' LIMIT 1").fetchone()
-            _pc.close()
-            if _prow and _prow[0]:
-                _pcfg = json.loads(_prow[0])
-                pref_engine = str(_pcfg.get("engine_preference") or "auto").lower()
-                pref_local_ref = str(_pcfg.get("local_voice_id") or "").strip() or None
-        except Exception:
-            pass
 
         # Quota-smart single-call lock: Gemini 3.8 Flash TTS handles up to 8,192 input tokens cleanly!
         # Only split into 2 balanced halves for very long Hadiths (> 280 words), giving 2x MORE reels per API key!
@@ -1081,6 +1125,34 @@ def build_audio_for_hadith(
                 full_norm, beats, full_speech_dur, cursor_offset=cursor
             )
 
+        # Post-alignment 400ms dramatic silence before core lesson + deterministic timestamp shift!
+        if pre_lesson_silence_ms > 0 and len(aligned) >= 4:
+            pre_lesson_idx = len(aligned) - 2
+            insert_at_wall_sec = float(aligned[pre_lesson_idx]["start_sec"])
+            insert_at_norm_ms = max(0, int(round((insert_at_wall_sec - cursor) * 1000)))
+            norm_dur_ms = int(round(probe_duration(full_norm) * 1000))
+            if 200 < insert_at_norm_ms < norm_dur_ms - 200:
+                import voice_master
+                import word_align_bn
+                shifted_norm = work / "full_norm_400ms.wav"
+                cmd_sil = voice_master.build_insert_silence_cmd(
+                    full_norm, shifted_norm, insert_at_ms=insert_at_norm_ms, silence_ms=pre_lesson_silence_ms
+                )
+                subprocess.run(cmd_sil, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                full_norm = shifted_norm
+                shift_sec = pre_lesson_silence_ms / 1000.0
+                insert_wall_ms = int(round(insert_at_wall_sec * 1000))
+                for al_idx, al_row in enumerate(aligned):
+                    if al_idx >= pre_lesson_idx:
+                        al_row["start_sec"] = round(float(al_row["start_sec"]) + shift_sec, 3)
+                        al_row["end_speech_sec"] = round(float(al_row["end_speech_sec"]) + shift_sec, 3)
+                        al_row["end_sec"] = round(float(al_row["end_sec"]) + shift_sec, 3)
+                        al_row["word_timings"] = word_align_bn.shift_word_timings_after_pause(
+                            al_row["word_timings"], insert_at_ms=insert_wall_ms, offset_ms=pre_lesson_silence_ms
+                        )
+                    elif al_idx == pre_lesson_idx - 1:
+                        al_row["end_sec"] = round(float(al_row["end_sec"]) + shift_sec, 3)
+
         # Auto-save master voice reference ONLY if none exists yet (preserves user's curated ref + .txt sidecar!)
         ref_dir = DATA_DIR / "vault/voice_refs"
         ref_dir.mkdir(parents=True, exist_ok=True)
@@ -1141,10 +1213,12 @@ def build_audio_for_hadith(
             "equalizer=f=6600:width_type=o:width=1.4:g=-1.8,"
             "acompressor=threshold=-21dB:ratio=2.4:attack=16:release=175:makeup=1.8"
         )
-        ln_stats = _measure_loudnorm_stats(voice_dry, voice_eq_comp)
+        ln_stats = _measure_loudnorm_stats(
+            voice_dry, voice_eq_comp, target_lufs=target_lufs, true_peak_dbtp=true_peak_dbtp
+        )
         if ln_stats is not None:
             loudnorm_stage = (
-                "loudnorm=I=-14.0:TP=-1.5:LRA=8"
+                f"loudnorm=I={target_lufs:.1f}:TP={true_peak_dbtp:.1f}:LRA=8"
                 f":measured_I={ln_stats['input_i']}"
                 f":measured_TP={ln_stats['input_tp']}"
                 f":measured_LRA={ln_stats['input_lra']}"
@@ -1153,25 +1227,48 @@ def build_audio_for_hadith(
                 ":linear=true"
             )
         else:
-            loudnorm_stage = "loudnorm=I=-14.0:TP=-1.5:LRA=8"
+            loudnorm_stage = f"loudnorm=I={target_lufs:.1f}:TP={true_peak_dbtp:.1f}:LRA=8"
 
         amb_fade_out = max(0.5, total_dur - 1.6)
-        # Dual subtly decorrelated soft sanctuary air bed (-32 dB equivalent, ZERO harsh mono hiss, ZERO instruments!)
-        subprocess.run([
-            "ffmpeg", "-y",
-            "-i", str(voice_dry),
-            "-f", "lavfi", "-t", f"{total_dur:.3f}", "-i", "anoisesrc=color=brown:amplitude=0.04:r=48000:seed=11",
-            "-f", "lavfi", "-t", f"{total_dur:.3f}", "-i", "anoisesrc=color=brown:amplitude=0.04:r=48000:seed=29",
-            "-filter_complex", (
-                f"[0:a]{voice_eq_comp},pan=stereo|c0=c0|c1=c0[vox];"
-                "[1:a]lowpass=f=320,highpass=f=65,volume=0.055[ambL];"
-                "[2:a]lowpass=f=320,highpass=f=65,volume=0.055[ambR];"
-                f"[ambL][ambR]amerge=inputs=2,afade=t=in:st=0:d=1.4,afade=t=out:st={amb_fade_out:.2f}:d=1.6[amb];"
-                f"[vox][amb]amix=inputs=2:duration=first:normalize=0,{loudnorm_stage},"
-                "alimiter=limit=0.84:attack=3:release=55:level=disabled[aout]"
-            ),
-            "-map", "[aout]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(out_wav),
-        ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        amb_dir = DATA_DIR / "library/ambience"
+        amb_files = [
+            p for p in sorted(amb_dir.iterdir())
+            if p.is_file() and p.suffix.lower() in (".wav", ".mp3", ".ogg", ".flac")
+        ] if amb_dir.exists() else []
+        if amb_files:
+            amb_file = amb_files[0]
+            amb_gain = min(-18.0, float(vprof.get("ambience_gain_db", -24.0)))
+            amb_xfade = max(0.5, min(5.0, float(vprof.get("ambience_crossfade_sec", 2.0))))
+            subprocess.run([
+                "ffmpeg", "-y",
+                "-i", str(voice_dry),
+                "-stream_loop", "-1", "-i", str(amb_file),
+                "-filter_complex", (
+                    f"[0:a]{voice_eq_comp},pan=stereo|c0=c0|c1=c0[vox];"
+                    f"[1:a]aresample=48000,atrim=0:{total_dur:.3f},volume={amb_gain:.1f}dB,"
+                    f"afade=t=in:st=0:d={amb_xfade:.2f},afade=t=out:st={amb_fade_out:.2f}:d=1.6[amb];"
+                    f"[vox][amb]amix=inputs=2:duration=first:normalize=0,{loudnorm_stage},"
+                    "alimiter=limit=0.89:attack=3:release=55:level=disabled[aout]"
+                ),
+                "-map", "[aout]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(out_wav),
+            ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            # Dual subtly decorrelated soft sanctuary air bed (-32 dB equivalent, ZERO harsh mono hiss, ZERO instruments!)
+            subprocess.run([
+                "ffmpeg", "-y",
+                "-i", str(voice_dry),
+                "-f", "lavfi", "-t", f"{total_dur:.3f}", "-i", "anoisesrc=color=brown:amplitude=0.04:r=48000:seed=11",
+                "-f", "lavfi", "-t", f"{total_dur:.3f}", "-i", "anoisesrc=color=brown:amplitude=0.04:r=48000:seed=29",
+                "-filter_complex", (
+                    f"[0:a]{voice_eq_comp},pan=stereo|c0=c0|c1=c0[vox];"
+                    "[1:a]lowpass=f=320,highpass=f=65,volume=0.055[ambL];"
+                    "[2:a]lowpass=f=320,highpass=f=65,volume=0.055[ambR];"
+                    f"[ambL][ambR]amerge=inputs=2,afade=t=in:st=0:d=1.4,afade=t=out:st={amb_fade_out:.2f}:d=1.6[amb];"
+                    f"[vox][amb]amix=inputs=2:duration=first:normalize=0,{loudnorm_stage},"
+                    "alimiter=limit=0.89:attack=3:release=55:level=disabled[aout]"
+                ),
+                "-map", "[aout]", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", str(out_wav),
+            ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
     final_dur = probe_duration(out_wav)
     trailing_silence = check_trailing_silence(out_wav)

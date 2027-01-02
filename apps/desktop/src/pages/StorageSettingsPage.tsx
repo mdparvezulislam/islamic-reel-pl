@@ -13,7 +13,7 @@ import {
   Zap,
 } from "lucide-react";
 import { useStudioStore } from "../stores/studioStore";
-import { apiUrl } from "../lib/apiBase";
+import { apiFetch } from "../lib/apiBase";
 import { Pill, SectionTitle, StudioCard, formatBytes } from "../components/StudioUi";
 import { GeminiKeyPoolCard } from "../components/GeminiKeyPoolCard";
 
@@ -41,8 +41,8 @@ export function StorageSettingsPage() {
 
   const handleGeneratePlist = async () => {
     const [hh, mm] = settings.launchdTime.split(":");
-    const res = await fetch(
-      apiUrl(`/api/system/plist?hour=${Number(hh) || 2}&minute=${Number(mm) || 0}&count=${settings.launchdDailyCount}`),
+    const res = await apiFetch(
+      `/api/system/plist?hour=${Number(hh) || 2}&minute=${Number(mm) || 0}&count=${settings.launchdDailyCount}`,
       { cache: "no-store" }
     );
     if (res.ok) {

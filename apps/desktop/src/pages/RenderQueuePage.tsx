@@ -14,7 +14,7 @@ import {
   Wand2,
   X,
 } from "lucide-react";
-import { apiUrl } from "../lib/apiBase";
+import { apiUrl, apiFetch } from "../lib/apiBase";
 import { PosterVideo } from "../components/PosterVideo";
 import { useStudioStore, type VaultExportItem } from "../stores/studioStore";
 import { EmptyState, Pill, SectionTitle, StudioCard, formatBytes } from "../components/StudioUi";
@@ -90,7 +90,7 @@ export function RenderQueuePage() {
   const handleCheckPublish = async (verifyFb: boolean) => {
     setCheckingFb(true);
     try {
-      const res = await fetch(apiUrl(`/api/publish/check${verifyFb ? "?verifyFb=1" : ""}`), {
+      const res = await apiFetch(`/api/publish/check${verifyFb ? "?verifyFb=1" : ""}`, {
         cache: "no-store",
       });
       if (res.ok) {
@@ -116,7 +116,7 @@ export function RenderQueuePage() {
   }, []);
 
   const connectFacebookPage = async (pageId: string, pageName: string) => {
-    const res = await fetch(apiUrl("/api/publish/connect-save"), {
+    const res = await apiFetch("/api/publish/connect-save", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ key: "META_PAGE_ID", value: pageId }),
@@ -182,7 +182,7 @@ export function RenderQueuePage() {
   const handleSendTelegram = async (jobId: string) => {
     setSendingTgJob(jobId);
     try {
-      const res = await fetch(apiUrl("/api/telegram/send-export"), {
+      const res = await apiFetch("/api/telegram/send-export", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jobId }),

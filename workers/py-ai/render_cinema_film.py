@@ -75,9 +75,10 @@ def _resolve_scene_url_map(beats: list[dict[str, Any]]) -> dict[str, str]:
 
 
 def build_stage_html(manifest: dict[str, Any]) -> str:
-    manifest_json = json.dumps(manifest, ensure_ascii=False)
+    # Escape `</` so </script> inside Hadith text/metadata can never break out of inline <script>.
+    manifest_json = json.dumps(manifest, ensure_ascii=False).replace("</", "<\\/")
     scene_url_map = _resolve_scene_url_map(manifest.get("beats") or [])
-    scene_urls_json = json.dumps(scene_url_map, ensure_ascii=False)
+    scene_urls_json = json.dumps(scene_url_map, ensure_ascii=False).replace("</", "<\\/")
     fonts_base = f"file://{FONTS_DIR}"
     icon_js = svg_icon_library.js_icon_renderer_source()
     live_svg_js = live_scene_svgs.js_live_scene_overlay_source()
@@ -883,8 +884,18 @@ window.__setTime = (t) => {{
 
 
 def run_render(hadith_id: str = "rs-১১", emit_stdout: bool = True, force_voice: bool = False) -> dict[str, Any]:
+    import heavy_lock
+    import qa_critic_check
+
     t0 = time.time()
     job_id = "hadith11_cinema" if hadith_id == "rs-১১" else f"job_{hadith_id}"
+    with heavy_lock.heavy_job_lease(f"render:{job_id}"):
+        return _run_render_locked(hadith_id=hadith_id, emit_stdout=emit_stdout, force_voice=force_voice, t0=t0, job_id=job_id)
+
+
+def _run_render_locked(hadith_id: str, emit_stdout: bool, force_voice: bool, t0: float, job_id: str) -> dict[str, Any]:
+    import qa_critic_check
+
     out_dir = DATA_DIR / "vault/exports" / job_id
     qa_dir = DATA_DIR / "vault/approvals" / job_id
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -892,11 +903,11 @@ def run_render(hadith_id: str = "rs-১১", emit_stdout: bool = True, force_voi
 
     out_mp4 = out_dir / "video_9x16.mp4"
     qa_jpg = qa_dir / "qa_thumb.jpg"
+    qa_webp = qa_dir / "qa_thumb.webp"
 
     manifest = build_synced_audio.build_audio_for_hadith(
         hadith_id=hadith_id,
         job_id=job_id,
-        voice_name="Charon",
         force_regen=force_voice,
         start_ts=t0,
     )
@@ -933,6 +944,17 @@ def run_render(hadith_id: str = "rs-১১", emit_stdout: bool = True, force_voi
         pipe_res = json.loads(proc.stdout.strip().splitlines()[-1])
     finally:
         stage_html.unlink(missing_ok=True)
+        out_mp4.with_suffix(".tmp.mp4").unlink(missing_ok=True)
+
+    # Convert 16-frame contact sheet to compact Tier-3 WebP proof alongside JPG
+    if qa_jpg.exists():
+        try:
+            subprocess.run(
+                ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(qa_jpg), "-q:v", "80", str(qa_webp)],
+                check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+        except Exception:
+            pass
 
     try:
         subprocess.run(
@@ -945,13 +967,25 @@ def run_render(hadith_id: str = "rs-১১", emit_stdout: bool = True, force_voi
     except Exception:
         pass
 
+    # Automated media & loudness QA probe (-14.0 LUFS ±1.0 LU, <= -1.0 dBTP)
+    qa_media = qa_critic_check.probe_media(out_mp4)
+    qa_loudness = qa_critic_check.measure_loudness(out_mp4) if qa_media.get("has_audio") else {"integrated_lufs": None, "true_peak_dbtp": None}
+    qa_failures = qa_critic_check.validate_loudness_targets(
+        qa_loudness.get("integrated_lufs"),
+        qa_loudness.get("true_peak_dbtp"),
+    ) if qa_media.get("has_audio") else ["Missing audio stream."]
+    if not qa_media.get("has_video"):
+        qa_failures.append("Missing video stream.")
+    qa_passed = (pipe_res["console_errors"] == 0) and (len(qa_failures) == 0)
+
     result = {
         "status": "ok",
         "job_id": job_id,
         "hadith_id": hadith_id,
         "output_mp4": str(out_mp4),
         "mp4_url": f"/api/media/exports/{job_id}/video_9x16.mp4",
-        "qa_thumb_url": f"/api/media/approvals/{job_id}/qa_thumb.jpg",
+        "qa_thumb_url": f"/api/media/approvals/{job_id}/qa_thumb.webp" if qa_webp.exists() else f"/api/media/approvals/{job_id}/qa_thumb.jpg",
+        "qa_thumb_webp_path": str(qa_webp) if qa_webp.exists() else None,
         "mp4_mb": pipe_res["mp4_mb"],
         "duration_sec": round(dur, 2),
         "fps": fps,
@@ -959,8 +993,15 @@ def run_render(hadith_id: str = "rs-১১", emit_stdout: bool = True, force_voi
         "console_errors": pipe_res["console_errors"],
         "disk_png_files": 0,
         "voice_provider": manifest.get("voice_provider"),
+        "voice_name": manifest.get("voice_name"),
         "scenes_used": sorted({b.get("scene", "") for b in manifest.get("beats", [])}),
         "english_prompt_spoken": False,
+        "qa_probe": {
+            "passed": qa_passed,
+            "media": qa_media,
+            "loudness": qa_loudness,
+            "failures": qa_failures,
+        },
         "elapsed_sec": round(time.time() - t0, 2),
     }
     report_progress(False, 100, "Complete", f"Saved {result['mp4_mb']} MB silk cinema MP4 ({result['duration_sec']}s)", t0, job_id)

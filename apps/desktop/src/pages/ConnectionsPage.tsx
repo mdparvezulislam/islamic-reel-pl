@@ -15,7 +15,7 @@ import {
   Video,
   Youtube,
 } from "lucide-react";
-import { apiUrl } from "../lib/apiBase";
+import { apiFetch } from "../lib/apiBase";
 import { useStudioStore } from "../stores/studioStore";
 import { Pill, SectionTitle, StudioCard } from "../components/StudioUi";
 import { GeminiKeyPoolCard } from "../components/GeminiKeyPoolCard";
@@ -119,10 +119,10 @@ export function ConnectionsPage() {
   const loadAll = async (verifyFb = false) => {
     try {
       const [tgRes, pubRes, autoRes, llmRes] = await Promise.all([
-        fetch(apiUrl("/api/telegram/status"), { cache: "no-store" }),
-        fetch(apiUrl(`/api/publish/check${verifyFb ? "?verifyFb=1" : ""}`), { cache: "no-store" }),
-        fetch(apiUrl("/api/automation/status"), { cache: "no-store" }),
-        fetch(apiUrl("/api/llm-backup/status"), { cache: "no-store" }),
+        apiFetch("/api/telegram/status", { cache: "no-store" }),
+        apiFetch(`/api/publish/check${verifyFb ? "?verifyFb=1" : ""}`, { cache: "no-store" }),
+        apiFetch("/api/automation/status", { cache: "no-store" }),
+        apiFetch("/api/llm-backup/status", { cache: "no-store" }),
       ]);
       if (tgRes.ok) {
         const d: TelegramStatus = await tgRes.json();
@@ -155,7 +155,7 @@ export function ConnectionsPage() {
   useEffect(() => {
     if (auto?.status !== "RUNNING") return;
     const t = window.setInterval(() => {
-      void fetch(apiUrl("/api/automation/status"), { cache: "no-store" })
+      void apiFetch("/api/automation/status", { cache: "no-store" })
         .then((r) => r.json())
         .then((a: AutomationStatus) => setAuto(a))
         .catch(() => {});
@@ -170,7 +170,7 @@ export function ConnectionsPage() {
     }
     setSavingKey(key);
     try {
-      const res = await fetch(apiUrl("/api/env/save"), {
+      const res = await apiFetch("/api/env/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ key, value: value.trim() }),
@@ -205,7 +205,7 @@ export function ConnectionsPage() {
         endpoint = "/api/telegram/send-export";
         body = { jobId: latest.job_id };
       }
-      const res = await fetch(apiUrl(endpoint), {
+      const res = await apiFetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
@@ -236,7 +236,7 @@ export function ConnectionsPage() {
   const handleStartAuto = async () => {
     setAutoBusy(true);
     try {
-      const res = await fetch(apiUrl("/api/automation/start"), {
+      const res = await apiFetch("/api/automation/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -261,7 +261,7 @@ export function ConnectionsPage() {
   const handlePauseAuto = async () => {
     setAutoBusy(true);
     try {
-      const res = await fetch(apiUrl("/api/automation/pause"), { method: "POST" });
+      const res = await apiFetch("/api/automation/pause", { method: "POST" });
       const json = await res.json();
       if (json.status) setAuto(json.status);
       setNotice("Pause requested — stops cleanly after current reel.", "info");
@@ -274,7 +274,7 @@ export function ConnectionsPage() {
     setAutoBusy(true);
     try {
       const [hh, mm] = autoTime.split(":");
-      const res = await fetch(apiUrl("/api/automation/schedule"), {
+      const res = await apiFetch("/api/automation/schedule", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -294,7 +294,7 @@ export function ConnectionsPage() {
   const handleRemoveSchedule = async () => {
     setAutoBusy(true);
     try {
-      const res = await fetch(apiUrl("/api/automation/unschedule"), { method: "POST" });
+      const res = await apiFetch("/api/automation/unschedule", { method: "POST" });
       const json = await res.json();
       setNotice(json.message || "Schedule removed.", "info");
       await loadAll(false);

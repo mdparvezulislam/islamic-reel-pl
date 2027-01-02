@@ -62,5 +62,25 @@ if ! command -v cargo >/dev/null 2>&1; then
   fi
 fi
 
+# Sync JS & Python dependencies cleanly
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
+
+if [[ -f "pnpm-lock.yaml" ]]; then
+  echo "[INFO] Syncing Node workspace dependencies..."
+  pnpm install --frozen-lockfile
+fi
+
+if [[ -d "workers/py-ai" ]]; then
+  echo "[INFO] Syncing Python worker dependencies via uv..."
+  (cd workers/py-ai && uv sync --frozen || uv sync)
+fi
+
+if [[ -f ".env.local" ]]; then
+  chmod 600 .env.local
+fi
+
+pnpm codegen:types || true
+
 # Run doctor check
 bash "$(dirname "$0")/hms.sh" doctor

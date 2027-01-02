@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Clapperboard, Download, Film, Loader2, Save } from "lucide-react";
 import { useStudioStore, type TimelineBeat } from "../stores/studioStore";
-import { apiUrl } from "../lib/apiBase";
+import { apiUrl, apiFetch } from "../lib/apiBase";
 import { ReferenceBadge } from "../components/ReferenceBadge";
 import { EmptyState, Pill, SectionTitle, StudioCard } from "../components/StudioUi";
 
@@ -39,7 +39,7 @@ export function TimelineSubtitlesPage() {
   const loadTimeline = async (jobId: string) => {
     setLoading(true);
     try {
-      const res = await fetch(apiUrl(`/api/timeline?jobId=${encodeURIComponent(jobId)}`), { cache: "no-store" });
+      const res = await apiFetch(`/api/timeline?jobId=${encodeURIComponent(jobId)}`, { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
         setData(
@@ -77,7 +77,7 @@ export function TimelineSubtitlesPage() {
     if (!data) return;
     setSaving(true);
     try {
-      const res = await fetch(apiUrl("/api/timeline/save"), {
+      const res = await apiFetch("/api/timeline/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

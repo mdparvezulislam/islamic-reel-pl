@@ -67,6 +67,10 @@ def set_env_local_value(key: str, value: str, env_path: Path | None = None) -> N
     if not found:
         new_lines.append(f"{key}={value.strip()}")
     target.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+    try:
+        os.chmod(target, 0o600)
+    except OSError:
+        pass
 
 
 @dataclass(slots=True)

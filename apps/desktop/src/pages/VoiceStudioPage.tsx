@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { CheckCircle2, Loader2, Mic, Play, Plus, Save, Trash2, Wand2 } from "lucide-react";
 import type { LexiconEntry } from "@islamic-reel-pl/audio-dictionary";
-import { apiUrl } from "../lib/apiBase";
+import { apiUrl, apiFetch } from "../lib/apiBase";
 import { INITIAL_VOICE_PRESETS } from "../data/demoData";
 import { useStudioStore } from "../stores/studioStore";
 import { Pill, SectionTitle, StudioCard } from "../components/StudioUi";
@@ -31,7 +31,6 @@ export function VoiceStudioPage() {
     vaultExports,
     hadiths,
     isBusyAction,
-    selectVoicePreset,
     updateVoiceProfile,
     saveVoiceProfileLive,
     addLexiconEntry,
@@ -49,7 +48,7 @@ export function VoiceStudioPage() {
 
   const loadLocalVoices = async () => {
     try {
-      const res = await fetch(apiUrl("/api/voices/local"), { cache: "no-store" });
+      const res = await apiFetch("/api/voices/local", { cache: "no-store" });
       if (res.ok) setLocalVoices(await res.json());
     } catch {
       // ignore offline
@@ -64,7 +63,7 @@ export function VoiceStudioPage() {
     engine: "auto" | "gemini" | "edge",
     voiceId?: string
   ) => {
-    const res = await fetch(apiUrl("/api/voices/select"), {
+    const res = await apiFetch("/api/voices/select", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ engine, voiceId: voiceId ?? localVoices?.local_voice_id ?? "" }),
@@ -91,7 +90,7 @@ export function VoiceStudioPage() {
     }
     setPreviewingVoice(v.id);
     try {
-      const res = await fetch(apiUrl("/api/voices/preview"), {
+      const res = await apiFetch("/api/voices/preview", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ voiceId: v.id }),
@@ -272,12 +271,12 @@ export function VoiceStudioPage() {
         />
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {INITIAL_VOICE_PRESETS.map((preset) => {
-            const active = voiceProfile.profile_id === preset.profile_id;
+            const active = voiceProfile.voice_id === preset.voice_id;
             return (
               <button
-                key={preset.profile_id}
+                key={preset.preset_key}
                 type="button"
-                onClick={() => selectVoicePreset(preset.profile_id)}
+                onClick={() => updateVoiceProfile(preset)}
                 className={`p-4 rounded-card border text-left transition-colors space-y-1.5 ${
                   active
                     ? "bg-studio-accent-soft border-studio-accent"
@@ -291,7 +290,7 @@ export function VoiceStudioPage() {
                   </span>
                   {active && <Pill tone="accent">Active</Pill>}
                 </div>
-                <p className="text-[11px] font-mono text-studio-subtle">{preset.model_id}</p>
+                <p className="text-[11px] font-mono text-studio-subtle">{preset.model_id} · {preset.voice_id}</p>
                 <p className="text-xs text-studio-muted line-clamp-2">{preset.style_prompt}</p>
               </button>
             );

@@ -1,20 +1,21 @@
-import { useEffect } from "react";
+import { Suspense, lazy, useEffect } from "react";
 import { AlertCircle, CheckCircle2, Info, X } from "lucide-react";
 import { useStudioStore } from "./stores/studioStore";
 import { Sidebar } from "./components/Sidebar";
 import { Header } from "./components/Header";
-import { DashboardPage } from "./pages/DashboardPage";
-import { BookLibraryPage } from "./pages/BookLibraryPage";
-import { HadithVaultPage } from "./pages/HadithVaultPage";
-import { DailyPlannerPage } from "./pages/DailyPlannerPage";
-import { ScriptStudioPage } from "./pages/ScriptStudioPage";
-import { VoiceStudioPage } from "./pages/VoiceStudioPage";
-import { SceneStudioPage } from "./pages/SceneStudioPage";
-import { TimelineSubtitlesPage } from "./pages/TimelineSubtitlesPage";
-import { RenderQueuePage } from "./pages/RenderQueuePage";
-import { ModelManagerPage } from "./pages/ModelManagerPage";
-import { ConnectionsPage } from "./pages/ConnectionsPage";
-import { StorageSettingsPage } from "./pages/StorageSettingsPage";
+
+const DashboardPage = lazy(() => import("./pages/DashboardPage").then((m) => ({ default: m.DashboardPage })));
+const BookLibraryPage = lazy(() => import("./pages/BookLibraryPage").then((m) => ({ default: m.BookLibraryPage })));
+const HadithVaultPage = lazy(() => import("./pages/HadithVaultPage").then((m) => ({ default: m.HadithVaultPage })));
+const DailyPlannerPage = lazy(() => import("./pages/DailyPlannerPage").then((m) => ({ default: m.DailyPlannerPage })));
+const ScriptStudioPage = lazy(() => import("./pages/ScriptStudioPage").then((m) => ({ default: m.ScriptStudioPage })));
+const VoiceStudioPage = lazy(() => import("./pages/VoiceStudioPage").then((m) => ({ default: m.VoiceStudioPage })));
+const SceneStudioPage = lazy(() => import("./pages/SceneStudioPage").then((m) => ({ default: m.SceneStudioPage })));
+const TimelineSubtitlesPage = lazy(() => import("./pages/TimelineSubtitlesPage").then((m) => ({ default: m.TimelineSubtitlesPage })));
+const RenderQueuePage = lazy(() => import("./pages/RenderQueuePage").then((m) => ({ default: m.RenderQueuePage })));
+const ModelManagerPage = lazy(() => import("./pages/ModelManagerPage").then((m) => ({ default: m.ModelManagerPage })));
+const ConnectionsPage = lazy(() => import("./pages/ConnectionsPage").then((m) => ({ default: m.ConnectionsPage })));
+const StorageSettingsPage = lazy(() => import("./pages/StorageSettingsPage").then((m) => ({ default: m.StorageSettingsPage })));
 
 function isEditableElement(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -181,18 +182,20 @@ export function App() {
             </section>
           )}
 
-          {activeRoute === "dashboard" && <DashboardPage />}
-          {activeRoute === "books" && <BookLibraryPage />}
-          {activeRoute === "vault" && <HadithVaultPage />}
-          {activeRoute === "planner" && <DailyPlannerPage />}
-          {activeRoute === "script_review" && <ScriptStudioPage />}
-          {activeRoute === "voice" && <VoiceStudioPage />}
-          {activeRoute === "scene_studio" && <SceneStudioPage />}
-          {activeRoute === "timeline" && <TimelineSubtitlesPage />}
-          {activeRoute === "queue" && <RenderQueuePage />}
-          {activeRoute === "connections" && <ConnectionsPage />}
-          {activeRoute === "models" && <ModelManagerPage />}
-          {activeRoute === "settings" && <StorageSettingsPage />}
+          <Suspense fallback={<div className="p-6 text-xs text-studio-muted">Loading studio module…</div>}>
+            {activeRoute === "dashboard" && <DashboardPage />}
+            {activeRoute === "books" && <BookLibraryPage />}
+            {activeRoute === "vault" && <HadithVaultPage />}
+            {activeRoute === "planner" && <DailyPlannerPage />}
+            {activeRoute === "script_review" && <ScriptStudioPage />}
+            {activeRoute === "voice" && <VoiceStudioPage />}
+            {activeRoute === "scene_studio" && <SceneStudioPage />}
+            {activeRoute === "timeline" && <TimelineSubtitlesPage />}
+            {activeRoute === "queue" && <RenderQueuePage />}
+            {activeRoute === "connections" && <ConnectionsPage />}
+            {activeRoute === "models" && <ModelManagerPage />}
+            {activeRoute === "settings" && <StorageSettingsPage />}
+          </Suspense>
         </main>
       </div>
 

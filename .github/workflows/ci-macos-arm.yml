@@ -23,10 +23,11 @@ jobs:
         run: pnpm codegen:types && git diff --exit-code packages/shared-types/src/generated apps/desktop/src-tauri/src/db/generated_manifest.rs
       - name: Typecheck & build desktop UI
         run: pnpm typecheck && pnpm build
-      - name: Python syntax & Spike 0B pause-shift check
+      - name: Python syntax, unit tests & Spike 0B pause-shift check
         run: |
           python3 -m py_compile workers/py-ai/*.py workers/py-ai/voice_adapters/*.py spikes/*.py
           python3 spikes/spike_0b_whisper_bn.py
+          PYTHONPATH=workers/py-ai python3 -m unittest discover -s workers/py-ai/tests -v
       - name: Rust check & unit tests
         run: |
           cd apps/desktop/src-tauri

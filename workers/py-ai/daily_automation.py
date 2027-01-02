@@ -155,7 +155,11 @@ def _is_already_fully_published(job_id: str) -> bool:
 
 
 def run_batch(count: int = 10, send_telegram: bool = True, backup_db: bool = True) -> dict[str, Any]:
+    import heavy_lock
+    import qa_critic_check
+
     count = max(1, min(20, int(count)))
+    heavy_lock.reconcile_stale_state(DB_PATH, CACHE_DIR)
     existing = read_status()
     if (
         existing.get("status") == "RUNNING"
@@ -164,6 +168,12 @@ def run_batch(count: int = 10, send_telegram: bool = True, backup_db: bool = Tru
     ):
         return {"ok": True, "already_running": True, "status": existing}
     PAUSE_FILE.unlink(missing_ok=True)
+    with heavy_lock.heavy_job_lease(f"daily_batch:{count}", ttl_sec=3600, db_path=DB_PATH):
+        return _run_batch_locked(count=count, send_telegram=send_telegram, backup_db=backup_db)
+
+
+def _run_batch_locked(count: int, send_telegram: bool, backup_db: bool) -> dict[str, Any]:
+    import qa_critic_check
     try:
         import daily_planner_10
         plan = daily_planner_10.get_or_build_plan(force_refresh=False)
@@ -252,16 +262,32 @@ def run_batch(count: int = 10, send_telegram: bool = True, backup_db: bool = Tru
             if proc.returncode != 0:
                 raise RuntimeError((proc.stderr or proc.stdout or "render failed")[-300:])
 
-            # `cmd_publish_direct(..., platform="both", mode="live")` already publishes FB + YT + Telegram
-            # in parallel inside ThreadPoolExecutor(max_workers=3) — ZERO duplicate Telegram upload!
-            state["current_step"] = f"[{idx}/{len(targets)}] Publishing {job_id} (FB + YT + TG parallel)…"
+            # Mandatory QA gate before publish: verify loudness (-14 LUFS / -1.0 dBTP) & contact sheet
+            mp4_out = EXPORTS_DIR / job_id / "video_9x16.mp4"
+            qa_probe = qa_critic_check.probe_media(mp4_out)
+            qa_loud = qa_critic_check.measure_loudness(mp4_out) if qa_probe.get("has_audio") else {}
+            qa_fails = qa_critic_check.validate_loudness_targets(
+                qa_loud.get("integrated_lufs"),
+                qa_loud.get("true_peak_dbtp"),
+            ) if qa_probe.get("has_audio") else ["Missing audio stream."]
+            pub_mode = "live"
+            if qa_fails or not qa_probe.get("has_video"):
+                pub_mode = "draft"
+                if send_telegram:
+                    telegram_bridge.send_telegram_message(
+                        f"⚠️ QA Gate blocked live publish for {job_id}: {'; '.join(qa_fails or ['Invalid video'])}. Saved as draft."
+                    )
+
+            # `cmd_publish_direct(..., platform="both", mode=pub_mode)` publishes FB + YT + Telegram
+            # in parallel inside ThreadPoolExecutor — ZERO duplicate Telegram upload!
+            state["current_step"] = f"[{idx}/{len(targets)}] Publishing {job_id} ({pub_mode})…"
             _write_status(state)
             pub_res = None
             tg_sent = False
             tg_note = "skipped"
             try:
                 import studio_ops
-                pub_res = studio_ops.cmd_publish_direct(job_id=job_id, platform="both", mode="live")
+                pub_res = studio_ops.cmd_publish_direct(job_id=job_id, platform="both", mode=pub_mode)
                 for pr in (pub_res.get("results") or []):
                     if pr.get("platform") == "telegram":
                         tg_sent = pr.get("status") == "published"

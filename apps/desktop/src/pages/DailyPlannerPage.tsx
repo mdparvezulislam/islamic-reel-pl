@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import { VISUAL_DNA_MOODS, type VisualDnaMood } from "@islamic-reel-pl/three-vfx-engine";
 import { useStudioStore } from "../stores/studioStore";
-import { apiUrl } from "../lib/apiBase";
+import { apiUrl, apiFetch } from "../lib/apiBase";
 import { ReferenceBadge } from "../components/ReferenceBadge";
 import { EmptyState, Pill, SectionTitle, StudioCard } from "../components/StudioUi";
 
@@ -81,7 +81,7 @@ export function DailyPlannerPage() {
 
   const loadBatchStatus = async () => {
     try {
-      const res = await fetch(apiUrl("/api/automation/status"), { cache: "no-store" });
+      const res = await apiFetch("/api/automation/status", { cache: "no-store" });
       if (res.ok) {
         const json = await res.json();
         setBatchStatus(json);
@@ -115,7 +115,7 @@ export function DailyPlannerPage() {
   const startDaily10Batch = async () => {
     setStartingBatch(true);
     try {
-      const res = await fetch(apiUrl("/api/automation/start"), {
+      const res = await apiFetch("/api/automation/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ count: 10, sendTelegram: true, backupDb: true }),
@@ -141,7 +141,7 @@ export function DailyPlannerPage() {
   const pauseDailyBatch = async () => {
     setPausingBatch(true);
     try {
-      const res = await fetch(apiUrl("/api/automation/pause"), { method: "POST" });
+      const res = await apiFetch("/api/automation/pause", { method: "POST" });
       if (res.ok) {
         setNotice("Pause requested — batch will stop cleanly after current reel.", "info");
         await loadBatchStatus();
@@ -154,7 +154,7 @@ export function DailyPlannerPage() {
   const runScan = async () => {
     setLoading(true);
     try {
-      const res = await fetch(apiUrl("/api/dedupe/scan"), { cache: "no-store" });
+      const res = await apiFetch("/api/dedupe/scan", { cache: "no-store" });
       if (res.ok) setReport(await res.json());
     } catch {
       // ignore offline mode

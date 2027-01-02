@@ -54,6 +54,26 @@ hms_doctor() {
   else
     echo "  [INFO] SQLite Vault not initialized yet at $DB_PATH"
   fi
+
+  REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+  if [[ -f "$REPO_ROOT/workers/py-ai/uv.lock" ]]; then
+    echo "  [OK]   Python uv.lock present"
+  else
+    echo "  [WARN] workers/py-ai/uv.lock missing (run: cd workers/py-ai && uv lock)"
+  fi
+
+  if [[ -x "$REPO_ROOT/workers/py-ai/.venv/bin/python" ]]; then
+    "$REPO_ROOT/workers/py-ai/.venv/bin/python" -c "import google.genai, httpx, edge_tts, numpy, fitz; print('  [OK]   Python venv core imports OK (google-genai, httpx, edge-tts, numpy, pymupdf)')" 2>/dev/null || echo "  [WARN] Python venv missing one or more core packages"
+  fi
+
+  if [[ -f "$REPO_ROOT/.env.local" ]]; then
+    perm="$(stat -f '%Lp' "$REPO_ROOT/.env.local" 2>/dev/null || echo 'unknown')"
+    if [[ "$perm" == "600" ]]; then
+      echo "  [OK]   .env.local permissions: 600"
+    else
+      echo "  [WARN] .env.local permissions are $perm (recommend: chmod 600 .env.local)"
+    fi
+  fi
 }
 
 hms_bench() {

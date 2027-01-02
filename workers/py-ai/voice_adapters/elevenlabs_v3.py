@@ -10,6 +10,7 @@ import json
 import os
 import urllib.error
 import urllib.request
+import wave
 from typing import Any
 
 from .base import VoiceSynthesisRequest, VoiceSynthesisResult
@@ -81,22 +82,29 @@ class ElevenLabsV3Adapter:
             headers={
                 "Content-Type": "application/json",
                 "xi-api-key": api_key,
-                "Accept": "audio/mpeg",
+                "Accept": "application/octet-stream",
             },
             method="POST",
         )
         try:
             with urllib.request.urlopen(http_req, timeout=120) as resp:
-                audio_bytes = resp.read()
+                pcm_bytes = resp.read()
         except urllib.error.URLError as exc:
             raise RuntimeError(f"ElevenLabs v3 API error: {exc}") from exc
 
         request.output_wav.parent.mkdir(parents=True, exist_ok=True)
-        request.output_wav.write_bytes(audio_bytes)
+        # Wrap raw 24kHz 16-bit mono PCM in a valid RIFF WAV header
+        sample_rate = 24000
+        with wave.open(str(request.output_wav), "wb") as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(sample_rate)
+            wf.writeframes(pcm_bytes)
+        duration_sec = round(len(pcm_bytes) / float(sample_rate * 2), 3)
         return VoiceSynthesisResult(
             adapter_id=self.adapter_id,
             output_wav=request.output_wav,
-            duration_sec=0.0,
+            duration_sec=duration_sec,
             status="ok",
             model_id=LOCKED_MODEL_ID,
             voice_id=req["voice_id"],

@@ -1,6 +1,7 @@
 import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import { execFile } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import os from "node:os";
@@ -17,6 +18,25 @@ const DATA_DIR =
   process.env.ISLAMIC_REEL_DATA_DIR ||
   path.join(os.homedir(), "Library/Application Support", APP_ID);
 const CACHE_DIR = path.join(os.homedir(), "Library/Caches", APP_ID);
+const DEV_API_TOKEN = crypto.randomBytes(24).toString("hex");
+
+const PUBLIC_API_PREFIXES = [
+  "/api/health",
+  "/api/auth/dev-token",
+  "/api/vault/summary",
+  "/api/system/metrics",
+  "/api/models/status",
+  "/api/automation/progress",
+  "/api/automation/status",
+  "/api/indexer/status",
+  "/api/daily-plan",
+  "/api/llm-backup/status",
+  "/api/publish/check",
+  "/api/telegram/status",
+  "/api/scene-plates/",
+  "/api/media/",
+  "/api/pdf-page",
+];
 
 let activeHeavyJob: string | null = null;
 
@@ -102,6 +122,29 @@ function attachStudioMiddleware(
   use(async (req, res, next) => {
     const url = new URL(req.url || "/", "http://127.0.0.1");
     if (!url.pathname.startsWith("/api/")) return next();
+
+    const origin = req.headers.origin;
+    if (
+      origin &&
+      origin !== "http://127.0.0.1:1420" &&
+      origin !== "http://localhost:1420"
+    ) {
+      return sendJson(res, 403, { error: "Origin not allowed" });
+    }
+
+    if (req.method === "GET" && url.pathname === "/api/auth/dev-token") {
+      return sendJson(res, 200, { token: DEV_API_TOKEN });
+    }
+
+    const isPublic = PUBLIC_API_PREFIXES.some(
+      (p) => url.pathname === p || url.pathname.startsWith(p)
+    );
+    if (!isPublic) {
+      const supplied = String(req.headers["x-hms-token"] || "").trim();
+      if (supplied !== DEV_API_TOKEN) {
+        return sendJson(res, 401, { error: "Missing or invalid X-HMS-Token" });
+      }
+    }
 
     try {
       if (req.method === "GET" && url.pathname === "/api/vault/summary") {
@@ -658,6 +701,16 @@ function localStudioApiPlugin(): Plugin {
 export default defineConfig({
   plugins: [react(), localStudioApiPlugin()],
   clearScreen: false,
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          "vendor-react": ["react", "react-dom", "zustand"],
+          "vendor-icons": ["lucide-react"],
+        },
+      },
+    },
+  },
   server: {
     port: 1420,
     strictPort: true,

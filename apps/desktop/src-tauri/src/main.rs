@@ -28,6 +28,8 @@ struct AppState {
     cache_dir: PathBuf,
     db_path: PathBuf,
     local_api_url: String,
+    /// Per-launch bearer token required by every mutating local-API route.
+    api_token: Arc<String>,
     scheduler: queue::HeavyJobScheduler,
 }
 
@@ -83,6 +85,11 @@ fn cleanup_on_exit(ollama_child: &Arc<Mutex<Option<Child>>>, cache_dir: &PathBuf
 #[tauri::command]
 fn get_local_api_url(state: State<'_, AppState>) -> String {
     state.local_api_url.clone()
+}
+
+#[tauri::command]
+fn get_api_token(state: State<'_, AppState>) -> String {
+    state.api_token.as_str().to_string()
 }
 
 fn redact_err(err: impl std::fmt::Display) -> String {
@@ -281,6 +288,42 @@ fn ensure_macos_path() {
     std::env::set_var("PATH", parts.join(":"));
 }
 
+/// Loads `.env.local` (KEY=VALUE lines) into the process env so `security::redact_secrets`
+/// can actually see the configured secrets. Existing env vars win (setdefault).
+fn load_env_local_for_redaction(data_dir: &PathBuf) {
+    let repo_root = local_api::LocalApiContext::resolve_repo_root();
+    let candidates = [
+        repo_root.join(".env.local"),
+        data_dir.join(".env.local"),
+    ];
+    for path in candidates {
+        if let Ok(raw) = std::fs::read_to_string(&path) {
+            for line in raw.lines() {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with('#') || !line.contains('=') {
+                    continue;
+                }
+                let (k, v) = line.split_once('=').unwrap();
+                let k = k.trim().to_string();
+                let v = v.trim().trim_matches('"').trim_matches('\'').to_string();
+                if !k.is_empty() && !v.is_empty() {
+                    std::env::set_var(&k, v);
+                }
+            }
+        }
+    }
+}
+
+/// Marks stale `RUNNING`/`FAILED` pipeline rows from a previous abnormal exit as
+/// `INTERRUPTED` so the UI never shows a job that can never finish.
+fn recover_stale_pipeline_jobs(conn: &rusqlite::Connection) {
+    let _ = conn.execute(
+        "UPDATE pipeline_jobs SET status = 'FAILED', updated_at = datetime('now')
+         WHERE status = 'RUNNING' AND updated_at < datetime('now', '-6 hours')",
+        [],
+    );
+}
+
 fn main() {
     ensure_macos_path();
     let data_dir = db::default_data_dir();
@@ -288,20 +331,51 @@ fn main() {
     let db_path = db::init_database(&data_dir, &cache_dir)
         .expect("Failed to initialize macOS Application Support SQLite vault");
 
-    // Recover any stale/crashed job leases from prior abnormal exits
+    // Recover any stale/crashed job leases from prior abnormal exits + stale pipeline rows.
     if let Ok(conn) = db::open_connection(&db_path) {
         let _ = queue::recover_expired_leases(&conn, chrono::Utc::now().timestamp());
+        recover_stale_pipeline_jobs(&conn);
     }
 
+    // Load secrets into env so error redaction works for Python-worker errors too.
+    load_env_local_for_redaction(&data_dir);
+
     let repo_root = local_api::LocalApiContext::resolve_repo_root();
+    security::init_secret_redactor(&repo_root);
+
+    // Per-launch bearer token for the loopback local API (mutating routes only).
+    let api_token = Arc::new({
+        use sha2::{Digest, Sha256};
+        let mut hasher = Sha256::new();
+        hasher.update(std::process::id().to_le_bytes());
+        hasher.update(std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+            .to_le_bytes());
+        hasher.update(data_dir.to_string_lossy().as_bytes());
+        hex::encode(hasher.finalize())
+    });
+
     let api_ctx = local_api::LocalApiContext {
         repo_root,
         data_dir: data_dir.clone(),
         cache_dir: cache_dir.clone(),
         active_job: std::sync::Arc::new(std::sync::Mutex::new(None)),
+        api_token: Arc::clone(&api_token),
     };
     let local_api_url = tauri::async_runtime::block_on(local_api::start_local_api(api_ctx))
         .unwrap_or_else(|_| "http://127.0.0.1:14210".to_string());
+
+    // Persist the token (cache dir, chmod 600) so the Vite dev middleware can require it.
+    let token_file = cache_dir.join("api_token");
+    let _ = std::fs::create_dir_all(&cache_dir);
+    let _ = std::fs::write(&token_file, api_token.as_str());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&token_file, std::fs::Permissions::from_mode(0o600));
+    }
 
     // Auto-start Ollama sidecar on Mac app launch (only if installed & not already running)
     let ollama_child: Arc<Mutex<Option<Child>>> = Arc::new(Mutex::new(ensure_ollama_if_installed()));
@@ -313,6 +387,7 @@ fn main() {
         cache_dir,
         db_path,
         local_api_url,
+        api_token,
         scheduler: queue::HeavyJobScheduler::new(),
     };
 
@@ -320,6 +395,7 @@ fn main() {
         .manage(state)
         .invoke_handler(tauri::generate_handler![
             get_local_api_url,
+            get_api_token,
             get_system_metrics,
             clean_cache,
             backup_database,

@@ -17,7 +17,7 @@ import {
   type BookLibraryEntry,
 } from "../data/demoData";
 import type { StudioRoute } from "../i18n/translations";
-import { apiUrl, resolveApiOrigin } from "../lib/apiBase";
+import { apiUrl, resolveApiOrigin, apiFetch } from "../lib/apiBase";
 import {
   fetchSystemMetrics,
   invokeBackupDatabase,
@@ -491,7 +491,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     if (!silent) set({ isHydrating: true });
     try {
       await resolveApiOrigin();
-      const res = await fetch(apiUrl("/api/vault/summary"), { cache: "no-store" });
+      const res = await apiFetch("/api/vault/summary", { cache: "no-store" });
       if (!res.ok) {
         set({ isHydrating: false });
         return;
@@ -603,7 +603,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       noticeTone: "info",
     });
     try {
-      const res = await fetch(apiUrl("/api/pipeline/extract-pages"), {
+      const res = await apiFetch("/api/pipeline/extract-pages", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ file: fileName, startPage: nextStart, count }),
@@ -635,7 +635,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         edition: meta.edition,
         mode: meta.mode,
       });
-      const res = await fetch(apiUrl(`/api/books/import-pdf?${qs.toString()}`), {
+      const res = await apiFetch(`/api/books/import-pdf?${qs.toString()}`, {
         method: "POST",
         headers: { "Content-Type": "application/pdf" },
         body: file,
@@ -661,7 +661,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   updateHadithRecord: async (id, patch) => {
     try {
-      const res = await fetch(apiUrl("/api/hadiths/update"), {
+      const res = await apiFetch("/api/hadiths/update", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, ...patch }),
@@ -685,7 +685,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   deleteHadithRecord: async (id) => {
     try {
-      const res = await fetch(apiUrl("/api/hadiths/delete"), {
+      const res = await apiFetch("/api/hadiths/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
@@ -706,7 +706,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   approveHadithLive: async (id) => {
     try {
-      const res = await fetch(apiUrl("/api/hadiths/approve"), {
+      const res = await apiFetch("/api/hadiths/approve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id }),
@@ -735,7 +735,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       noticeTone: "info",
     });
     try {
-      const res = await fetch(apiUrl("/api/script/generate"), {
+      const res = await apiFetch("/api/script/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, engine }),
@@ -766,7 +766,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   approveScriptLive: async (id, script) => {
     try {
-      const res = await fetch(apiUrl("/api/script/approve"), {
+      const res = await apiFetch("/api/script/approve", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, script }),
@@ -807,7 +807,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     const t0 = Date.now();
     const poll = window.setInterval(async () => {
       try {
-        const pr = await fetch(apiUrl("/api/automation/progress"), { cache: "no-store" });
+        const pr = await apiFetch("/api/automation/progress", { cache: "no-store" });
         if (pr.ok) {
           const pd = await pr.json();
           const cur = get().bgPublish;
@@ -828,7 +828,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }, 650);
 
     try {
-      const res = await fetch(apiUrl("/api/publish/direct"), {
+      const res = await apiFetch("/api/publish/direct", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jobId, platform, mode, title, description, comment }),
@@ -900,7 +900,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     let shownRenderedPreview = false;
     const poll = window.setInterval(async () => {
       try {
-        const pr = await fetch(apiUrl("/api/automation/progress"), { cache: "no-store" });
+        const pr = await apiFetch("/api/automation/progress", { cache: "no-store" });
         if (pr.ok) {
           const pd = await pr.json();
           const stName = String(pd.stage || "Working");
@@ -939,12 +939,16 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     }, 700);
 
     try {
-      const res = await fetch(apiUrl("/api/automation/one-click-reel"), {
+      const res = await apiFetch("/api/automation/one-click-reel", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, forceVoice }),
       });
       const json = await res.json();
+      if (res.status === 202 && json.job_id) {
+        // Async job accepted: the progress poll above drives the UI until COMPLETED.
+        return;
+      }
       if (!res.ok) throw new Error(String(json.error || "Render failed"));
       await get().hydrateFromVault(true);
       set({
@@ -982,13 +986,13 @@ export const useStudioStore = create<StudioState>((set, get) => ({
         noticeTone: "error",
       });
     } finally {
-      window.clearInterval(poll);
+      if (!get().renderProgress?.active) window.clearInterval(poll);
     }
   },
 
   saveVoiceProfileLive: async (profile) => {
     try {
-      const res = await fetch(apiUrl("/api/voice/save"), {
+      const res = await apiFetch("/api/voice/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(profile),
@@ -1011,7 +1015,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   createPublishDraft: async (jobId, platform) => {
     try {
-      const res = await fetch(apiUrl("/api/publish/draft"), {
+      const res = await apiFetch("/api/publish/draft", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jobId, platform }),
@@ -1033,7 +1037,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   deleteExportLive: async (jobId) => {
     try {
-      const res = await fetch(apiUrl("/api/exports/delete"), {
+      const res = await apiFetch("/api/exports/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ jobId }),
@@ -1055,7 +1059,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   cleanupBrokenExports: async () => {
     try {
-      const res = await fetch(apiUrl("/api/exports/cleanup"), { method: "POST" });
+      const res = await apiFetch("/api/exports/cleanup", { method: "POST" });
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Cleanup failed");
       await get().hydrateFromVault(true);
@@ -1073,7 +1077,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   startBookIndexer: async (pdfFile, startPage, maxPages = 20) => {
     try {
-      const res = await fetch(apiUrl("/api/indexer/start"), {
+      const res = await apiFetch("/api/indexer/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ file: pdfFile, startPage: startPage ?? null, maxPages }),
@@ -1095,7 +1099,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   pauseBookIndexer: async (pdfFile) => {
     try {
-      const res = await fetch(apiUrl("/api/indexer/pause"), {
+      const res = await apiFetch("/api/indexer/pause", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ file: pdfFile }),
@@ -1117,7 +1121,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   openVaultPath: async (relPath) => {
     try {
-      const res = await fetch(apiUrl("/api/system/open"), {
+      const res = await apiFetch("/api/system/open", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ path: relPath }),
@@ -1224,7 +1228,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       lexicon: [entry, ...state.lexicon.filter((i) => i.source !== entry.source)],
     }));
     try {
-      const res = await fetch(apiUrl("/api/lexicon/save"), {
+      const res = await apiFetch("/api/lexicon/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(entry),
@@ -1247,7 +1251,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     })),
   commitLexiconEntry: async (entry) => {
     try {
-      const res = await fetch(apiUrl("/api/lexicon/save"), {
+      const res = await apiFetch("/api/lexicon/save", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(entry),
@@ -1269,7 +1273,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
     set((state) => ({ lexicon: state.lexicon.filter((_, i) => i !== index) }));
     if (!target) return;
     try {
-      const res = await fetch(apiUrl("/api/lexicon/delete"), {
+      const res = await apiFetch("/api/lexicon/delete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ source: target.source }),
@@ -1305,7 +1309,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   cleanCacheNow: async () => {
     try {
-      const res = await fetch(apiUrl("/api/system/clean-cache"), { method: "POST" });
+      const res = await apiFetch("/api/system/clean-cache", { method: "POST" });
       if (res.ok) {
         const data = await res.json();
         set((state) => ({
@@ -1333,7 +1337,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   freeAiRamNow: async () => {
     try {
-      const res = await fetch(apiUrl("/api/system/free-ram"), { method: "POST" });
+      const res = await apiFetch("/api/system/free-ram", { method: "POST" });
       const data = await res.json();
       set((state) => ({
         metrics: data.metrics
@@ -1349,7 +1353,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
 
   triggerSqliteBackup: async () => {
     try {
-      const res = await fetch(apiUrl("/api/system/backup-db"), { method: "POST" });
+      const res = await apiFetch("/api/system/backup-db", { method: "POST" });
       if (res.ok) {
         const data = await res.json();
         await get().hydrateFromVault(true);
@@ -1404,7 +1408,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       for (const k of persistKeys) {
         const val = String(next[k]);
         void invokeSaveSetting(k, val);
-        const res = await fetch(apiUrl("/api/settings/save"), {
+        const res = await apiFetch("/api/settings/save", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ key: k, value: val }),

@@ -114,6 +114,10 @@ def save_env_key_secure(key: str, value: str) -> dict[str, Any]:
     if not found:
         new_lines.append(f"{k}={val}")
     ENV_PATH.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+    try:
+        os.chmod(ENV_PATH, 0o600)
+    except OSError:
+        pass
     os.environ[k] = val
     return {
         "ok": True,

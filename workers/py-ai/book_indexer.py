@@ -266,10 +266,12 @@ def run_indexer(pdf_file: str, start_page: int | None = None, max_pages: int = 2
                 last_api_err: Exception | None = None
                 for attempt in range(3):
                     try:
+                        import model_policy
+
                         def _call_page(api_key_val: str):
                             c = genai.Client(api_key=api_key_val)
                             return c.models.generate_content(
-                                model="gemini-3.5-flash-lite",
+                                model=model_policy.OCR_VISION_FALLBACK,
                                 contents=[types.Part.from_bytes(data=img_bytes, mime_type="image/png"), prompt],
                                 config=types.GenerateContentConfig(response_mime_type="application/json"),
                             )
