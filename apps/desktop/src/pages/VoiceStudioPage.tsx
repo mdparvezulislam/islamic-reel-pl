@@ -1,5 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
-import { CheckCircle2, Loader2, Mic, Play, Plus, Save, Trash2, Upload, Wand2 } from "lucide-react";
+import React, { useEffect, useState } from "react";
+import { CheckCircle2, Loader2, Mic, Play, Plus, Save, Trash2, Wand2 } from "lucide-react";
 import type { LexiconEntry } from "@islamic-reel-pl/audio-dictionary";
 import { apiUrl } from "../lib/apiBase";
 import { INITIAL_VOICE_PRESETS } from "../data/demoData";
@@ -19,7 +19,7 @@ interface LocalVoiceItem {
 interface LocalVoicesResponse {
   ok: boolean;
   ready: boolean;
-  engine_preference: "auto" | "indicf5" | "gemini";
+  engine_preference: "auto" | "gemini" | "edge";
   local_voice_id: string;
   voices: LocalVoiceItem[];
 }
@@ -46,8 +46,6 @@ export function VoiceStudioPage() {
   const [previewingVoice, setPreviewingVoice] = useState<string | null>(null);
   const [previewAudioUrl, setPreviewAudioUrl] = useState<string | null>(null);
   const [previewLabel, setPreviewLabel] = useState<string>("");
-  const [uploadingRef, setUploadingRef] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const loadLocalVoices = async () => {
     try {
@@ -63,7 +61,7 @@ export function VoiceStudioPage() {
   }, []);
 
   const selectLocalEngineOrVoice = async (
-    engine: "auto" | "indicf5" | "gemini",
+    engine: "auto" | "gemini" | "edge",
     voiceId?: string
   ) => {
     const res = await fetch(apiUrl("/api/voices/select"), {
@@ -108,35 +106,6 @@ export function VoiceStudioPage() {
       }
     } finally {
       setPreviewingVoice(null);
-    }
-  };
-
-  const handleUploadCustomVoice = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    setUploadingRef(true);
-    try {
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      let binary = "";
-      for (let i = 0; i < bytes.byteLength; i++) binary += String.fromCharCode(bytes[i]);
-      const dataB64 = btoa(binary);
-      const res = await fetch(apiUrl("/api/voices/upload"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ filename: file.name, dataB64 }),
-      });
-      const j = await res.json();
-      if (j.ok) {
-        setNotice(`Uploaded custom voice reference: ${j.file}`, "success");
-        await loadLocalVoices();
-        if (j.voice_id) await selectLocalEngineOrVoice("indicf5", j.voice_id);
-      } else {
-        setNotice(j.error || "Upload failed.", "error");
-      }
-    } finally {
-      setUploadingRef(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
 
@@ -186,42 +155,24 @@ export function VoiceStudioPage() {
 
   return (
     <div className="space-y-5">
-      {/* LOCAL BANGLABOX MULTI-VOICE STUDIO */}
+      {/* PRIMARY VOICE ENGINE (GEMINI CHARON + EDGE-TTS FREE BACKUP) */}
       <StudioCard className="space-y-4">
         <SectionTitle
-          title="Local Bangla Voice Cloning (IndicF5 · Offline & ref_text Aligned)"
-          subtitle="Pick your preferred voice engine and single speaker — zero voice mixing, zero API limit, 0 MB idle RAM."
+          title="Primary Voice Engine · Gemini Charon (Locked Default)"
+          subtitle="Emotional Bangladeshi Alim storytelling (1 API call/reel = 2× more videos per key!) + free instant edge-tts backup. Local IndicF5 removed (2.3 GB freed)."
           action={
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".wav,.mp3,.m4a,.ogg,.flac"
-                className="hidden"
-                onChange={(e) => void handleUploadCustomVoice(e)}
-              />
-              <button
-                type="button"
-                disabled={uploadingRef}
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 min-h-[34px] px-3 rounded-control text-xs font-semibold border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated text-studio-text"
-              >
-                {uploadingRef ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5 text-studio-accent" />}
-                <span>Upload Voice (10–15s)</span>
-              </button>
-              <Pill tone={localVoices?.ready ? "verified" : "warning"}>
-                {localVoices?.ready ? "IndicF5 Ready" : "Checking…"}
-              </Pill>
-            </div>
+            <Pill tone="verified">
+              Gemini Charon Ready
+            </Pill>
           }
         />
 
         {/* Engine Preference Selector */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           {[
-            { id: "auto" as const, title: "Auto Hybrid (Fastest)", sub: "~20s Gemini Charon → IndicF5 offline fallback" },
-            { id: "indicf5" as const, title: "IndicF5 Local Only", sub: "100% offline · ref_text aligned · MPS GPU" },
-            { id: "gemini" as const, title: "Gemini Cloud Only", sub: "Charon (requires daily quota)" },
+            { id: "auto" as const, title: "Auto Hybrid (Recommended)", sub: "Gemini Charon → edge-tts free instant backup" },
+            { id: "gemini" as const, title: "Gemini Charon Only", sub: "Strict Charon (never switches to backup)" },
+            { id: "edge" as const, title: "Edge-TTS Free Only", sub: "bn-BD-PradeepNeural · 2s · unlimited" },
           ].map((eng) => {
             const active = (localVoices?.engine_preference ?? "auto") === eng.id;
             return (
@@ -270,7 +221,7 @@ export function VoiceStudioPage() {
                 <div className="flex items-center gap-2 pt-1">
                   <button
                     type="button"
-                    onClick={() => void selectLocalEngineOrVoice("indicf5", v.id)}
+                    onClick={() => void selectLocalEngineOrVoice(v.id.startsWith("edge:") ? "edge" : "auto", v.id)}
                     className={`flex-1 min-h-[32px] px-2.5 rounded-control text-xs font-semibold border transition-colors ${
                       selected
                         ? "bg-studio-accent text-studio-accent-ink border-studio-accent"

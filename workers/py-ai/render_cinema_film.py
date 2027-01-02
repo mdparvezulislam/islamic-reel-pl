@@ -264,58 +264,77 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
   }}
   .arabic:empty {{ display: none; }}
 
-  /* Luminous frosted-glass editorial caption card letting artwork glow subtly behind */
+  /* Luminous Sanctuary Glass caption card (fast CPU render, zero slow blur pass!) */
   .caption-panel {{
+    position: relative;
     width: 100%;
     max-width: 960px;
-    min-height: 158px;
-    padding: 24px 34px;
+    min-height: 168px;
+    padding: 28px 36px 26px;
     border-radius: 28px;
-    background: linear-gradient(180deg, rgba(8, 12, 18, 0.50) 0%, rgba(6, 10, 16, 0.68) 100%);
-    backdrop-filter: blur(14px) saturate(1.18);
-    -webkit-backdrop-filter: blur(14px) saturate(1.18);
-    border: 1.2px solid rgba(242, 208, 134, 0.38);
-    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.46), inset 0 1px 0 rgba(255, 248, 224, 0.22);
+    overflow: hidden;
+    background: linear-gradient(180deg, rgba(7, 11, 18, 0.78) 0%, rgba(5, 8, 14, 0.90) 100%);
+    border: 1.4px solid rgba(242, 208, 134, 0.42);
+    box-shadow: 0 22px 54px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 248, 224, 0.24);
     display: flex; align-items: center; justify-content: center;
+  }}
+  .phrase-progress-track {{
+    position: absolute; top: 0; left: 26px; right: 26px; height: 2.5px;
+    background: rgba(242, 208, 134, 0.14); border-radius: 999px; overflow: hidden;
+  }}
+  .phrase-progress-fill {{
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, rgba(124, 230, 188, 0.85), rgba(255, 226, 140, 0.98));
+    box-shadow: 0 0 10px rgba(255, 224, 138, 0.70);
   }}
 
   .subtitle-line {{
     width: 100%;
     display: flex; flex-wrap: wrap; justify-content: center; align-items: baseline;
-    column-gap: 15px; row-gap: 12px;
+    column-gap: 13px; row-gap: 14px;
     font-family: 'HindLocal', sans-serif;
-    font-size: 50px; font-weight: 700; line-height: 1.44;
+    font-size: 49px; font-weight: 700; line-height: 1.42;
     text-align: center;
   }}
 
-  /* ZERO scale overflow, ZERO blur mud, soft gold underline accent under active word! */
+  /* Deterministic Typewriter-Reveal + Active Word Antique-Gold Pill & Progress Bar */
   .word {{
     position: relative;
     display: inline-block;
-    color: rgba(255, 248, 232, 0.54);
-    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.90);
-    transform: translate3d(0, 0, 0);
-    padding-bottom: 3px;
-    will-change: color, opacity, transform;
+    padding: 2px 10px 6px;
+    border-radius: 12px;
+    color: rgba(255, 248, 232, 0.22);
+    text-shadow: 0 2px 10px rgba(0, 0, 0, 0.88);
+    transform: translate3d(0, 6px, 0);
+    will-change: color, opacity, transform, clip-path;
+  }}
+  .word-bar {{
+    position: absolute; left: 10px; right: 10px; bottom: 2px; height: 3.5px;
+    border-radius: 999px; overflow: hidden; background: transparent;
+  }}
+  .word-bar-fill {{
+    display: block; height: 100%; width: 0%; border-radius: 999px;
+    background: linear-gradient(90deg, #7CE6BC 0%, #FFE49E 65%, #FFF4CE 100%);
+    box-shadow: 0 0 10px rgba(255, 224, 134, 0.85);
   }}
   .word.spoken {{
     color: #FFFDF6;
     opacity: 1;
+    background: transparent;
     text-shadow: 0 3px 14px rgba(0, 0, 0, 0.94);
+    transform: translate3d(0, 0, 0);
   }}
   .word.active {{
-    color: #FFE7A6;
+    color: #FFEBA8;
     opacity: 1;
-    text-shadow:
-      0 0 22px rgba(244, 196, 92, 0.78),
-      0 3px 16px rgba(0, 0, 0, 0.98);
-    transform: translate3d(0, -3px, 0);
-    box-shadow: inset 0 -3px 0 rgba(255, 222, 134, 0.90);
-    border-radius: 2px;
+    background: rgba(238, 194, 98, 0.16);
+    box-shadow: inset 0 0 0 1px rgba(248, 214, 134, 0.42), 0 8px 22px rgba(0, 0, 0, 0.36);
+    text-shadow: 0 0 22px rgba(244, 196, 92, 0.82), 0 3px 14px rgba(0, 0, 0, 0.96);
+    transform: translate3d(0, -2px, 0);
   }}
   .word.upcoming {{
-    color: rgba(255, 246, 224, 0.50);
-    opacity: 0.92;
+    color: rgba(255, 246, 224, 0.78);
+    opacity: 0.34;
   }}
 
   /* Delicate footer progress thread with clean breathing room below caption card */
@@ -387,6 +406,7 @@ def build_stage_html(manifest: dict[str, Any]) -> str:
       <p class="arabic" id="arabic-text" dir="rtl" lang="ar"></p>
 
       <div class="caption-panel" id="caption-panel">
+        <div class="phrase-progress-track"><div class="phrase-progress-fill" id="phrase-progress-fill"></div></div>
         <div class="subtitle-line" id="subtitle-line" lang="bn"></div>
       </div>
     </div>
@@ -712,18 +732,44 @@ window.__setTime = (t) => {{
     veilEl.style.opacity = '0';
   }}
 
-  // Crisp 8-word mobile-first phrase pages (faster to read, zero overlap, cleaner vertical rhythm!)
+  // Smart clause-aware phrase pagination (breaks cleanly at punctuation, zero orphan 1-word pages!)
+  function paginateWords(wts) {{
+    const pages = [];
+    let cur = [];
+    for (let i = 0; i < wts.length; i++) {{
+      cur.push(wts[i]);
+      const wd = String(wts[i].word || '');
+      const endsClause = /[।?!,;—–:]$/.test(wd);
+      const rem = wts.length - 1 - i;
+      if (cur.length >= 7 || (endsClause && cur.length >= 4 && rem >= 2)) {{
+        pages.push(cur);
+        cur = [];
+      }}
+    }}
+    if (cur.length > 0) {{
+      if (cur.length === 1 && pages.length > 0 && pages[pages.length - 1].length < 8) {{
+        pages[pages.length - 1].push(cur[0]);
+      }} else {{
+        pages.push(cur);
+      }}
+    }}
+    return pages.length ? pages : [wts];
+  }}
+
   const nowMs = clamped * 1000;
   const allWts = beat.word_timings || [];
-  const WORDS_PER_PAGE = 8;
-  let activeGlobalIdx = 0;
+  const pages = paginateWords(allWts);
+  let activePageIdx = 0;
   let isSpeakingNow = false;
-  for (let i = 0; i < allWts.length; i++) {{
-    if (nowMs >= allWts[i].start_ms) activeGlobalIdx = i;
-    if (nowMs >= allWts[i].start_ms && nowMs <= allWts[i].end_ms + 90) isSpeakingNow = true;
+  for (let pIdx = 0; pIdx < pages.length; pIdx++) {{
+    const pg = pages[pIdx];
+    if (pg.length && nowMs >= pg[0].start_ms - 40) activePageIdx = pIdx;
   }}
-  const pageIdx = Math.floor(activeGlobalIdx / WORDS_PER_PAGE);
-  const pageKey = `${{idx}}:${{pageIdx}}`;
+  for (let i = 0; i < allWts.length; i++) {{
+    if (nowMs >= allWts[i].start_ms && nowMs <= allWts[i].end_ms + 80) isSpeakingNow = true;
+  }}
+  const activeSlice = pages[activePageIdx] || [];
+  const pageKey = `${{idx}}:${{activePageIdx}}`;
 
   if (pageKey !== activePageKey) {{
     activePageKey = pageKey;
@@ -735,14 +781,20 @@ window.__setTime = (t) => {{
     }} else {{
       pillEl.style.display = 'none';
     }}
-    const slice = allWts.slice(pageIdx * WORDS_PER_PAGE, (pageIdx + 1) * WORDS_PER_PAGE);
     subEl.innerHTML = '';
-    wordSpans = slice.map((wt) => {{
+    wordSpans = activeSlice.map((wt) => {{
       const s = document.createElement('span');
       s.className = 'word upcoming';
-      s.textContent = wt.word;
+      const txtNode = document.createTextNode(wt.word);
+      const bar = document.createElement('span');
+      bar.className = 'word-bar';
+      const fill = document.createElement('span');
+      fill.className = 'word-bar-fill';
+      bar.appendChild(fill);
+      s.appendChild(txtNode);
+      s.appendChild(bar);
       subEl.appendChild(s);
-      return {{ el: s, start_ms: wt.start_ms, end_ms: wt.end_ms }};
+      return {{ el: s, fillEl: fill, start_ms: wt.start_ms, end_ms: wt.end_ms }};
     }});
   }}
 
@@ -774,14 +826,48 @@ window.__setTime = (t) => {{
   capPanel.style.opacity = Math.min(1, alpha * 1.1).toFixed(3);
   capPanel.style.transform = `translate3d(0, ${{rise.toFixed(1)}}px, 0)`;
 
-  // Serene zero-collision word highlight synced strictly to audio
+  // Phrase-level top gold progress ribbon synced smoothly across active phrase
+  const phraseFillEl = document.getElementById('phrase-progress-fill');
+  if (phraseFillEl && activeSlice.length) {{
+    const pStart = activeSlice[0].start_ms;
+    const pEnd = activeSlice[activeSlice.length - 1].end_ms;
+    const pp = Math.max(0, Math.min(1, (nowMs - pStart) / Math.max(120, pEnd - pStart)));
+    phraseFillEl.style.width = `${{(pp * 100).toFixed(1)}}%`;
+  }}
+
+  // Deterministic typewriter-reveal + exact running-word gold progress bar
   for (const w of wordSpans) {{
+    const wDur = Math.max(80, w.end_ms - w.start_ms);
     if (nowMs >= w.start_ms && nowMs <= w.end_ms + 70) {{
+      const wp = Math.max(0, Math.min(1, (nowMs - w.start_ms) / wDur));
+      const pop = easeOutQuint(Math.min(1, (nowMs - w.start_ms) / 140));
       w.el.className = 'word active';
+      w.el.style.opacity = (0.72 + 0.28 * pop).toFixed(3);
+      w.el.style.transform = `translate3d(0, ${{(4 - 6 * pop).toFixed(2)}}px, 0)`;
+      w.el.style.clipPath = 'inset(0 0% 0 0)';
+      if (w.fillEl) w.fillEl.style.width = `${{(wp * 100).toFixed(1)}}%`;
     }} else if (nowMs > w.end_ms + 70) {{
       w.el.className = 'word spoken';
+      w.el.style.opacity = '1';
+      w.el.style.transform = 'translate3d(0, 0, 0)';
+      w.el.style.clipPath = 'inset(0 0% 0 0)';
+      if (w.fillEl) w.fillEl.style.width = '0%';
     }} else {{
-      w.el.className = 'word upcoming';
+      // Typewriter anticipation: gently fade/unmask word right before voice hits it (~70ms lead)
+      const lead = (nowMs - (w.start_ms - 80)) / 80;
+      if (lead > 0) {{
+        const rp = Math.max(0, Math.min(1, lead));
+        w.el.className = 'word upcoming';
+        w.el.style.opacity = (0.28 + 0.50 * rp).toFixed(3);
+        w.el.style.transform = `translate3d(0, ${{(6 - 4 * rp).toFixed(2)}}px, 0)`;
+        w.el.style.clipPath = `inset(0 ${{(100 - rp * 100).toFixed(1)}}% 0 0)`;
+      }} else {{
+        w.el.className = 'word upcoming';
+        w.el.style.opacity = '0.32';
+        w.el.style.transform = 'translate3d(0, 6px, 0)';
+        w.el.style.clipPath = 'inset(0 0% 0 0)';
+      }}
+      if (w.fillEl) w.fillEl.style.width = '0%';
     }}
   }}
 

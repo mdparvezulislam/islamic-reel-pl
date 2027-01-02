@@ -54,8 +54,9 @@ class TestProductionUpgrades(unittest.TestCase):
         }
         html = render_cinema_film.build_stage_html(manifest)
         self.assertIn("id=\"film-grain\"", html)
-        self.assertIn("backdrop-filter: blur(14px)", html)
-        self.assertIn("WORDS_PER_PAGE = 8", html)
+        self.assertIn("phrase-progress-fill", html)
+        self.assertIn("word-bar-fill", html)
+        self.assertIn("paginateWords", html)
         self.assertIn("padding: 132px 58px 258px", html)
         self.assertIn("cleanDisplayPill", html)
         self.assertIn("isSpeakingNow", html)

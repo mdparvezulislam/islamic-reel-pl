@@ -107,14 +107,42 @@ def load_pronunciation_lexicon() -> list[tuple[str, str]]:
         return []
 
 
+def _norm_bn_nfc(text: str) -> str:
+    import unicodedata
+    s = unicodedata.normalize("NFC", str(text or ""))
+    return s.replace("\u09af\u09bc", "\u09df").replace("\u09a1\u09bc", "\u09dc").replace("\u09a2\u09bc", "\u09dd")
+
+
 def apply_lexicon_for_tts(text: str, rules: list[tuple[str, str]]) -> str:
-    """Expands abbreviations/honorifics cleanly while stripping syllable hyphens for natural neural TTS."""
-    out = text
+    """Expands abbreviations/honorifics with Unicode NFC matching & natural Islamic spoken rhythm.
+    Never modifies on-screen captions (`caption_bn` stays exact standard spelling).
+    """
+    out = _norm_bn_nfc(text)
     for src, spoken in rules:
-        if src in out:
-            # Keep natural connected Bangla words for Gemini/Edge neural TTS (no robotic hyphens!)
-            natural = spoken.replace("-", "")
-            out = out.replace(src, natural)
+        nsrc = _norm_bn_nfc(src)
+        if nsrc and nsrc in out:
+            natural = _norm_bn_nfc(spoken).replace("-", "")
+            out = out.replace(nsrc, natural)
+    # Verified spoken-only Islamic pronunciation & pause guards (Gemini + IndicF5 safe)
+    _spoken_polish = [
+        ("আল্লাহ তাআলা", "আল্লাহ তায়ালা"),
+        ("আল্লাহ তা'আলা", "আল্লাহ তায়ালা"),
+        ("আল্লাহ তা’আলা", "আল্লাহ তায়ালা"),
+        ("সাল্লাল্লাহু আলাইহি ওয়াসাল্লামের", "সাল্লাল্লাহু আলাইহি ওয়া সাল্লামের"),
+        ("সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম", "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম"),
+        ("রাসূলুল্লাহ", "রাসুলুল্লাহ"),
+        ("রাসূলের", "রাসুলের"),
+        ("রাসূলকে", "রাসুলকে"),
+        ("রাসূল", "রাসুল"),
+        ("সা'দ", "সাদ"), ("সা’দ", "সাদ"), ("সা‘দ", "সাদ"),
+        ("মু'আয", "মুয়াজ"), ("মু’আয", "মুয়াজ"), ("মু‘আয", "মুয়াজ"),
+        ("দু'আ", "দোয়া"), ("দু’আ", "দোয়া"),
+        ("তৌফিক", "তাওফিক"),
+    ]
+    for src, dst in _spoken_polish:
+        out = out.replace(_norm_bn_nfc(src), _norm_bn_nfc(dst))
+    out = re.sub(r"(শিক্ষা|মূল কথা|উপসংহার)\s*:\s*", r"\1। ", out)
+    out = re.sub(r"[\u2018\u2019\u02bb\u02bc'`]", "", out)
     return " ".join(out.split())
 
 
@@ -606,7 +634,7 @@ def check_trailing_silence(wav_path: pathlib.Path) -> float:
 async def _edge_tts_synth(text: str, out_mp3: pathlib.Path) -> None:
     import edge_tts
 
-    comm = edge_tts.Communicate(text=text, voice="bn-BD-PradeepNeural", rate="-6%")
+    comm = edge_tts.Communicate(text=text, voice="bn-BD-PradeepNeural", rate="-6%", pitch="-2Hz")
     await comm.save(str(out_mp3))
 
 
@@ -634,8 +662,10 @@ def _mark_cooldown(key_label: str, seconds: float) -> None:
 
 DEFAULT_STORYTELLER_STYLE = (
     "warm, calm, deeply heartfelt Bangladeshi male Islamic scholar (Alim) storytelling voice. "
-    "Natural everyday Dhaka Bangladeshi Bangla cadence, unhurried respectful pacing, soft emotional "
-    "emphasis on key lessons, gentle human breathing pauses, zero robotic monotony, never theatrical or rushed."
+    "Natural everyday Dhaka Bangladeshi Bangla cadence, unhurried respectful pace (~130 WPM), "
+    "crystal-clear pronunciation of Islamic Arabic honorifics and Sahaba names, gentle human breathing "
+    "pauses at punctuation, soft emotional warmth on prophetic compassion and closing du'a, "
+    "zero robotic monotony, never theatrical or rushed."
 )
 
 
@@ -848,12 +878,10 @@ def build_audio_for_hadith(
         except Exception:
             pass
 
-        # Check total word count: if long (>145 words), split into 2 balanced halves for:
-        #   1) Zero Gemini tone/speed drift after 00:50
-        #   2) Exact cross-half caption lock (each half aligned independently!)
-        #   3) Only 2 API calls (still super quota-friendly!)
+        # Quota-smart single-call lock: Gemini 3.8 Flash TTS handles up to 8,192 input tokens cleanly!
+        # Only split into 2 balanced halves for very long Hadiths (> 280 words), giving 2x MORE reels per API key!
         total_words_plan = sum(len(b["narration_bn"].split()) for b in beats)
-        use_two_halves = len(beats) >= 8 and total_words_plan > 145
+        use_two_halves = len(beats) >= 12 and total_words_plan > 280
         mid_idx = len(beats) // 2 if use_two_halves else len(beats)
         half1_beats = beats[:mid_idx]
         half2_beats = beats[mid_idx:] if use_two_halves else []
@@ -866,135 +894,136 @@ def build_audio_for_hadith(
         half2_raw = work / "half2_raw.wav"
         split_ok = False
         used = ""
-        if pref_engine in ("indicf5", "banglabox"):
-            import indicf5_adapter
-            f5_res = indicf5_adapter.synthesize(
-                joined_script_plain, str(full_raw), ref_wav=pref_local_ref,
-                progress_job_id=job_id, progress_start_ts=t0, pct_base=10, pct_end=29,
+
+        def _synth_edge_backup(reason_label: str) -> str:
+            report_progress(
+                True, 18, "Edge-TTS Backup Voice",
+                f"{reason_label} — using free fast bn-BD-PradeepNeural (2s, zero quota!)",
+                t0, job_id, status="warn", voice_model="edge-tts:bn-BD-PradeepNeural",
             )
-            used = f"indicf5-local:{f5_res.get('ref_used', 'charon_master_ref_clean.wav')}"
+            tmp_mp3 = work / "edge_backup.mp3"
+            asyncio.run(_edge_tts_synth(joined_script_plain, tmp_mp3))
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", str(tmp_mp3), "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(full_raw)],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            tmp_mp3.unlink(missing_ok=True)
+            return "edge-tts:bn-BD-PradeepNeural"
+
+        if pref_engine == "edge":
+            used = _synth_edge_backup("Edge-TTS selected as preferred voice")
         else:
             import gemini_pool
             keys = gemini_pool.get_keys()
             if not keys:
-                raise RuntimeError("No GEMINI_API_KEY configured in .env.local")
-            # Round 1: Try primary Tier-1 `gemini-3.8-flash-tts` across ALL keys first.
-            # Round 2: Fall back cleanly to fast single-voice `gemini-3.8-flash-lite-tts` across ALL keys.
-            # NEVER silently hijack `auto` into a 15-minute CPU BanglaBox freeze at 13%!
-            last_gem_exc: Exception | None = None
-            attempt_notes: list[str] = []
-            progress_log.reset_progress(job_id, t0)
-            chosen_scenes = sorted({b.get("scene", "") for b in beats if b.get("scene")})
-            chosen_svgs = sorted({b.get("live_svg", "") for b in beats if b.get("live_svg")})
-            report_progress(
-                True, 8, "Assets Selected",
-                f"{len(chosen_scenes)} plates + {len(chosen_svgs)} live SVGs + {len(beats)} animated icons ready",
-                t0, job_id, status="ok", scenes_selected=chosen_scenes, live_svgs_selected=chosen_svgs,
-            )
-            cooldowns = _load_cooldowns()
-            now_ts = time.time()
-            for model_cand in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
-                short_m = model_cand.replace("gemini-3.8-", "")
-                for kidx, api_k in enumerate(keys):
-                    ck = f"{model_cand}:k{kidx}"
-                    if cooldowns.get(ck, 0.0) > now_ts:
-                        rem = int(cooldowns[ck] - now_ts)
-                        attempt_notes.append(f"{short_m} k#{kidx+1}: cooldown ({rem}s)")
-                        report_progress(
-                            True, 12, f"Skipping {short_m} Key #{kidx+1}",
-                            f"Quota cooldown active ({rem}s left) — trying next key immediately",
-                            t0, job_id, status="warn",
-                        )
-                        continue
-                    try:
-                        kc = genai.Client(api_key=api_k, http_options={"api_version": "v1beta"})
-                        if use_two_halves:
+                if pref_engine == "gemini":
+                    raise RuntimeError("No GEMINI_API_KEY configured in .env.local")
+                used = _synth_edge_backup("No Gemini key configured")
+            else:
+                # Round 1: Try primary Tier-1 `gemini-3.8-flash-tts` (Charon) across ALL keys first.
+                # Round 2: Fall back cleanly to `gemini-3.8-flash-lite-tts` (Charon) across ALL keys.
+                # Round 3: Free instant `edge-tts` (`bn-BD-PradeepNeural`) — NEVER slow robotic local IndicF5!
+                last_gem_exc: Exception | None = None
+                attempt_notes: list[str] = []
+                progress_log.reset_progress(job_id, t0)
+                chosen_scenes = sorted({b.get("scene", "") for b in beats if b.get("scene")})
+                chosen_svgs = sorted({b.get("live_svg", "") for b in beats if b.get("live_svg")})
+                report_progress(
+                    True, 8, "Assets Selected",
+                    f"{len(chosen_scenes)} plates + {len(chosen_svgs)} live SVGs + {len(beats)} animated icons ready",
+                    t0, job_id, status="ok", scenes_selected=chosen_scenes, live_svgs_selected=chosen_svgs,
+                )
+                cooldowns = _load_cooldowns()
+                now_ts = time.time()
+                for model_cand in ("gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"):
+                    short_m = model_cand.replace("gemini-3.8-", "")
+                    for kidx, api_k in enumerate(keys):
+                        ck = f"{model_cand}:k{kidx}"
+                        if cooldowns.get(ck, 0.0) > now_ts:
+                            rem = int(cooldowns[ck] - now_ts)
+                            attempt_notes.append(f"{short_m} k#{kidx+1}: cooldown ({rem}s)")
                             report_progress(
-                                True, 12, f"Bangla Voice ({short_m} · Part 1/2)",
-                                f"Trying Key #{kidx+1}/{len(keys)} · balanced {voice_name} half 1 ({len(half1_beats)} beats)",
-                                t0, job_id, voice_model=f"{model_cand} · Key #{kidx+1}",
+                                True, 12, f"Skipping {short_m} Key #{kidx+1}",
+                                f"Quota cooldown active ({rem}s left) — trying next key immediately",
+                                t0, job_id, status="warn",
                             )
-                            used = synthesize_chunk_verified(
-                                kc, joined_h1, half1_raw, voice_name=voice_name, locked_model=model_cand
-                            )
+                            continue
+                        try:
+                            kc = genai.Client(api_key=api_k, http_options={"api_version": "v1beta"})
+                            if use_two_halves:
+                                report_progress(
+                                    True, 12, f"Bangla Voice ({short_m} · Part 1/2)",
+                                    f"Trying Key #{kidx+1}/{len(keys)} · balanced {voice_name} half 1 ({len(half1_beats)} beats)",
+                                    t0, job_id, voice_model=f"{model_cand} · Key #{kidx+1}",
+                                )
+                                used = synthesize_chunk_verified(
+                                    kc, joined_h1, half1_raw, voice_name=voice_name, locked_model=model_cand
+                                )
+                                report_progress(
+                                    True, 20, f"Bangla Voice ({short_m} · Part 2/2)",
+                                    f"Key #{kidx+1} · balanced {voice_name} half 2 ({len(half2_beats)} beats)",
+                                    t0, job_id, voice_model=f"{model_cand} · Key #{kidx+1}",
+                                )
+                                synthesize_chunk_verified(
+                                    kc, joined_h2, half2_raw, voice_name=voice_name, locked_model=model_cand
+                                )
+                                split_ok = True
+                            else:
+                                report_progress(
+                                    True, 12, f"Bangla Voice ({short_m})",
+                                    f"Trying Key #{kidx+1}/{len(keys)} · single {voice_name} take (1 API call!)",
+                                    t0, job_id, voice_model=f"{model_cand} · Key #{kidx+1}",
+                                )
+                                used = synthesize_chunk_verified(
+                                    kc, joined_script, full_raw, voice_name=voice_name, locked_model=model_cand
+                                )
                             report_progress(
-                                True, 20, f"Bangla Voice ({short_m} · Part 2/2)",
-                                f"Key #{kidx+1} · balanced {voice_name} half 2 ({len(half2_beats)} beats)",
-                                t0, job_id, voice_model=f"{model_cand} · Key #{kidx+1}",
+                                True, 26, "Voice Synthesized",
+                                f"Success via {used} (Key #{kidx+1} · {voice_name}{' · 2-part locked' if split_ok else ' · 1-call'})",
+                                t0, job_id, status="ok", voice_model=f"{used} · Key #{kidx+1} ({voice_name})",
                             )
-                            synthesize_chunk_verified(
-                                kc, joined_h2, half2_raw, voice_name=voice_name, locked_model=model_cand
-                            )
-                            split_ok = True
-                        else:
+                            break
+                        except Exception as exc:
+                            last_gem_exc = exc
+                            used = ""
+                            split_ok = False
+                            for _pf in (half1_raw, half2_raw, full_raw):
+                                try:
+                                    if _pf.exists():
+                                        _pf.unlink()
+                                except Exception:
+                                    pass
+                            emsg = str(exc)
+                            if "429" in emsg or "RESOURCE_EXHAUSTED" in emsg:
+                                short_err = "429 Quota"
+                                _mark_cooldown(ck, 1800.0)
+                            elif "503" in emsg or "UNAVAILABLE" in emsg:
+                                short_err = "503 Busy"
+                                _mark_cooldown(ck, 90.0)
+                            else:
+                                short_err = emsg[:60]
+                            attempt_notes.append(f"{short_m} key#{kidx+1}: {short_err}")
                             report_progress(
-                                True, 12, f"Bangla Voice ({short_m})",
-                                f"Trying Key #{kidx+1}/{len(keys)} · single {voice_name} take",
-                                t0, job_id, voice_model=f"{model_cand} · Key #{kidx+1}",
+                                True, 14, f"Key #{kidx+1} {short_err}",
+                                f"{short_m} rotating to next healthy key…",
+                                t0, job_id, status="warn",
                             )
-                            used = synthesize_chunk_verified(
-                                kc, joined_script, full_raw, voice_name=voice_name, locked_model=model_cand
-                            )
-                        report_progress(
-                            True, 26, "Voice Synthesized",
-                            f"Success via {used} (Key #{kidx+1} · {voice_name}{' · 2-part locked' if split_ok else ''})",
-                            t0, job_id, status="ok", voice_model=f"{used} · Key #{kidx+1} ({voice_name})",
-                        )
+                            print(f"[tts-rotate] {model_cand} key#{kidx+1} failed: {emsg[:130]}", flush=True)
+                    if used:
                         break
-                    except Exception as exc:
-                        last_gem_exc = exc
-                        used = ""
-                        split_ok = False
-                        for _pf in (half1_raw, half2_raw, full_raw):
-                            try:
-                                if _pf.exists():
-                                    _pf.unlink()
-                            except Exception:
-                                pass
-                        emsg = str(exc)
-                        if "429" in emsg or "RESOURCE_EXHAUSTED" in emsg:
-                            short_err = "429 Quota"
-                            _mark_cooldown(ck, 1800.0)  # skip exhausted key for 30 min!
-                        elif "503" in emsg or "UNAVAILABLE" in emsg:
-                            short_err = "503 Busy"
-                            _mark_cooldown(ck, 90.0)
-                        else:
-                            short_err = emsg[:60]
-                        attempt_notes.append(f"{short_m} key#{kidx+1}: {short_err}")
-                        report_progress(
-                            True, 14, f"Key #{kidx+1} {short_err}",
-                            f"{short_m} rotating to next healthy key…",
-                            t0, job_id, status="warn",
+                if not used:
+                    if pref_engine == "gemini":
+                        detail_msg = (
+                            "All Gemini TTS keys hit temporary limits: "
+                            + ", ".join(attempt_notes)
+                            + ". Add another Gemini key or switch to Auto Hybrid (Gemini + edge-tts)."
                         )
-                        print(f"[tts-rotate] {model_cand} key#{kidx+1} failed: {emsg[:130]}", flush=True)
-                if used:
-                    break
-            if not used:
-                # Tier 3 Automatic Offline Fallback: IndicF5 (ref_text-aligned Charon clone, ZERO REMAP_CHARS!)
-                import indicf5_adapter
-                f5_st = indicf5_adapter.status()
-                if f5_st.get("ready"):
-                    report_progress(
-                        True, 15, "IndicF5 Charon Clone",
-                        f"Gemini cooling down ({', '.join(attempt_notes)}) — running offline IndicF5 Charon clone!",
-                        t0, job_id, status="warn", voice_model="indicf5-local (charon_master_ref_clean.wav)",
-                    )
-                    f5_res = indicf5_adapter.synthesize(
-                        joined_script_plain, str(full_raw), ref_wav=pref_local_ref,
-                        progress_job_id=job_id, progress_start_ts=t0, pct_base=15, pct_end=28,
-                    )
-                    used = f"indicf5-clone:{f5_res.get('ref_used', 'charon_master_ref_clean.wav')}"
-                else:
-                    detail_msg = (
-                        "All Gemini TTS keys hit temporary limits: "
-                        + ", ".join(attempt_notes)
-                        + ". Retry in a moment or install IndicF5 Local."
-                    )
-                    report_progress(
-                        False, 0, "Voice Failed", detail_msg, t0, job_id,
-                        status="error", error_detail=detail_msg,
-                    )
-                    raise RuntimeError(detail_msg)
+                        report_progress(
+                            False, 0, "Voice Failed", detail_msg, t0, job_id,
+                            status="error", error_detail=detail_msg,
+                        )
+                        raise RuntimeError(detail_msg)
+                    used = _synth_edge_backup(f"Gemini cooling down ({', '.join(attempt_notes)})")
         locked_model = used
         providers_used = [used] * len(beats)
 

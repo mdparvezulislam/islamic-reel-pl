@@ -23,13 +23,50 @@ _HALF_WEIGHT = set("\u09be\u09bf\u09c0\u09c1\u09c2\u09c3\u09c7\u09c8\u09cb\u09cc
 _PUNCT_PAUSE = set("।?!,;:—–")
 
 
+# Known multi-syllable Islamic terms whose real spoken duration is longer than raw char count
+_ISLAMIC_WEIGHT_OVERRIDES = {
+    "সাল্লাল্লাহু": 6.2,
+    "রাদিয়াল্লাহু": 6.0,
+    "রাদিয়াল্লাহু": 6.0,
+    "ওয়াসাল্লাম": 4.8,
+    "ওয়াসাল্লাম": 4.8,
+    "ওয়াসাল্লামের": 5.4,
+    "ওয়াসাল্লামের": 5.4,
+    "সুবহানাহু": 4.6,
+    "আলাইহি": 3.4,
+    "রাসূলুল্লাহ": 5.2,
+    "রাসুলুল্লাহ": 5.2,
+    "আল্লাহ": 2.9,
+    "আল্লাহর": 3.2,
+    "তাআলা": 3.2,
+    "তায়ালা": 3.2,
+    "তায়ালা": 3.2,
+    "আনহু": 2.6,
+    "আনহা": 2.6,
+    "আনহুমা": 3.4,
+    "রিয়াদুস": 3.8,
+    "রিয়াদুস": 3.8,
+    "সালেহীন": 3.8,
+    "ইনশাআল্লাহ": 4.4,
+    "মাশাআল্লাহ": 4.4,
+}
+
+
 def bn_word_weight(word: str) -> float:
-    """Estimates relative spoken duration of a Bangla word (syllable-aware, not raw len())."""
+    """Estimates relative spoken duration of a Bangla word (Islamic-term & syllable-aware)."""
     w = word.strip()
     if not w:
         return 1.0
+    bare = w.strip("।?!,;:—–-'\"()[]")
+    punct_bonus = 0.0
+    if w[-1] in ("।", "?", "!"):
+        punct_bonus = 0.55
+    elif w[-1] in (",", ";", ":", "—", "–"):
+        punct_bonus = 0.38
+    if bare in _ISLAMIC_WEIGHT_OVERRIDES:
+        return _ISLAMIC_WEIGHT_OVERRIDES[bare] + punct_bonus
     score = 0.0
-    for ch in w:
+    for ch in bare:
         if ch in _ZERO_WEIGHT:
             continue
         elif ch in _PUNCT_PAUSE:
@@ -40,7 +77,7 @@ def bn_word_weight(word: str) -> float:
             score += 1.0
         elif ch.isalnum():
             score += 0.7
-    return max(1.0, score)
+    return max(1.0, score + punct_bonus)
 
 
 def detect_pauses(wav_path: pathlib.Path, noise_db: int = -33, min_dur: float = 0.14) -> list[tuple[float, float]]:
@@ -276,6 +313,7 @@ def align_beats_acoustically(
 ) -> list[dict[str, Any]]:
     """Returns per-beat dicts with onset-exact start_sec, end_speech_sec, end_sec, word_timings."""
     pauses = detect_pauses(wav_path, noise_db=-33, min_dur=0.14)
+    micro_pauses = detect_pauses(wav_path, noise_db=-34, min_dur=0.10)
     beat_weights = [
         sum(bn_word_weight(w) for w in str(b.get("narration_bn") or "").split())
         for b in beats
@@ -288,7 +326,8 @@ def align_beats_acoustically(
         next_start = spans[idx + 1][0] if idx + 1 < len(spans) else (v_end + 0.35)
         full_spoken = str(beat.get("narration_bn") or beat.get("caption_bn") or "").strip()
         words = full_spoken.split()
-        inner_pauses = [p for p in pauses if p[0] > v_start + 0.06 and p[1] < v_end - 0.06]
+        # Use finer micro-pauses (>=0.10s) inside each beat so comma & honorific breaths lock cleanly!
+        inner_pauses = [p for p in micro_pauses if p[0] > v_start + 0.05 and p[1] < v_end - 0.05]
         word_timings = _distribute_words_voiced(words, v_start, v_end, inner_pauses, cursor_offset)
         results.append({
             "index": idx,

@@ -1902,31 +1902,57 @@ def main() -> None:
         import telegram_bridge
         out = telegram_bridge.send_export_bundle_to_telegram(args.job_id)
     elif args.cmd == "voices-local":
-        import indicf5_adapter
         conn = connect_db()
         row = conn.execute("SELECT config_json FROM voice_profiles WHERE profile_id='default' LIMIT 1").fetchone()
         conn.close()
         cfg = json.loads(row[0]) if row and row[0] else {}
         eng_pref = str(cfg.get("engine_preference") or "auto").lower()
-        if eng_pref == "banglabox":
-            eng_pref = "indicf5"
+        if eng_pref in ("banglabox", "indicf5"):
+            eng_pref = "auto"
+        demo_prev = CACHE_DIR / "voice_previews/gemini_charon_demo.wav"
+        demo_src = DATA_DIR / "vault/voice_refs/demos/demo_A_gemini_charon.wav"
+        if demo_src.exists() and not demo_prev.exists():
+            demo_prev.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(demo_src, demo_prev)
         out = {
-            **indicf5_adapter.status(),
+            "ok": True,
+            "ready": True,
             "engine_preference": eng_pref,
-            "local_voice_id": str(cfg.get("local_voice_id") or "vault:charon_master_ref_clean.wav"),
+            "local_voice_id": "gemini:Charon",
+            "voices": [
+                {
+                    "id": "gemini:Charon",
+                    "file": "demo_A_gemini_charon.wav",
+                    "source": "builtin",
+                    "label": "Gemini Charon (Primary Default)",
+                    "tag": "gemini-3.8-flash-tts · 1 Call/Reel · Bangladeshi Alim",
+                    "desc": "Your approved natural emotional Bangla storytelling voice with 422 verified Islamic pronunciation rules & steady pacing.",
+                    "preview_url": "/api/media/cache/voice_previews/gemini_charon_demo.wav" if demo_prev.exists() else None,
+                },
+                {
+                    "id": "edge:bn-BD-PradeepNeural",
+                    "file": "bn-BD-PradeepNeural",
+                    "source": "builtin",
+                    "label": "Edge-TTS PradeepNeural (Free Backup)",
+                    "tag": "Free · Instant (~2s) · Zero Quota Limit",
+                    "desc": "Clean automatic fallback used only when all Gemini keys hit 429 cooldown (never slow local IndicF5).",
+                    "preview_url": None,
+                },
+            ],
         }
     elif args.cmd == "voices-select":
         conn = connect_db()
         row = conn.execute("SELECT config_json FROM voice_profiles WHERE profile_id='default' LIMIT 1").fetchone()
         cfg = json.loads(row[0]) if row and row[0] else {"schema_version": "1.0.0", "profile_id": "default"}
         eng = args.engine.strip().lower()
-        if eng == "banglabox":
-            eng = "indicf5"
-        if eng not in ("auto", "indicf5", "gemini"):
-            raise ValueError("engine must be auto, indicf5, or gemini")
+        if eng in ("banglabox", "indicf5"):
+            eng = "auto"
+        if eng not in ("auto", "gemini", "edge"):
+            raise ValueError("engine must be auto, gemini, or edge")
         cfg["engine_preference"] = eng
-        if args.voice_id.strip():
-            cfg["local_voice_id"] = args.voice_id.strip()
+        cfg["model_id"] = "gemini-3.8-flash-tts"
+        cfg["voice_id"] = "Charon"
+        cfg["local_voice_id"] = args.voice_id.strip() or ("edge:bn-BD-PradeepNeural" if eng == "edge" else "gemini:Charon")
         cfg.setdefault("schema_version", "1.0.0")
         now = datetime.now(timezone.utc).isoformat()
         conn.execute(

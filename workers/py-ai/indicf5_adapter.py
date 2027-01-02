@@ -60,15 +60,49 @@ def dir_size_bytes(path: pathlib.Path) -> int:
     return sum(p.stat().st_size for p in path.rglob("*") if p.is_file())
 
 
+def _normalize_bn_unicode(text: str) -> str:
+    import unicodedata
+    s = unicodedata.normalize("NFC", str(text or ""))
+    # Canonicalize decomposed/precomposed Bangla dot-consonants consistently
+    return s.replace("\u09af\u09bc", "\u09df").replace("\u09a1\u09bc", "\u09dc").replace("\u09a2\u09bc", "\u09dd")
+
+
 def clean_bn_for_indicf5(text: str) -> str:
-    """Gentle phonetic cleanup without altering Bangla meaning or consonants (ZERO REMAP_CHARS!)."""
-    s = str(text or "")
+    """Islamic phonetic, rhythm & pause cleanup without altering meaning (ZERO REMAP_CHARS!)."""
+    s = _normalize_bn_unicode(text)
     s = s.replace("রিয়াদুস সালেহীন (১-৪ খন্ড)", "রিয়াদুস সালেহীন")
+    s = s.replace("রিয়াদুস সালেহিন", "রিয়াদুস সালেহীন")
     s = re.sub(r"\(\s*[১-৪1-4]\s*[-–]\s*[১-৪1-4]\s*খ[ন্ডণড]*\s*\)", "", s)
-    s = re.sub(r"[\u2018\u2019\u02bb\u02bc'`]", "", s)
-    s = s.replace("সা'দ", "সাদ").replace("সা‘দ", "সাদ").replace("সাদ", "সাদ")
+    # Expand shorthand honorifics cleanly
     s = re.sub(r"\s*\(রা\.?\)", " রাদিয়াল্লাহু আনহু", s)
-    s = re.sub(r"\s*\(সা\.?\)", " সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম", s)
+    s = re.sub(r"\s*\(সা\.?\)", " সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম", s)
+    # Fix exact Islamic names & phrases verified to slur/collapse in IndicF5
+    _islamic_fixes = [
+        ("সা'দ", "সাদ"), ("সা‘দ", "সাদ"), ("সা’দ", "সাদ"),
+        ("মু'আয", "মুয়াজ"), ("মু‘আয", "মুয়াজ"), ("মু’আয", "মুয়াজ"),
+        ("কা'ব", "কাব"), ("কা’ব", "কাব"),
+        ("কুর'আন", "কুরআন"), ("কুর’আন", "কুরআন"),
+        ("দু'আ", "দোয়া"), ("দু’আ", "দোয়া"), ("দো'আ", "দোয়া"),
+        ("তা'আলা", "তায়ালা"), ("তা’আলা", "তায়ালা"), ("তা'য়ালা", "তায়ালা"),
+        ("আল্লাহ তাআলা", "আল্লাহ তায়ালা"),
+        ("সাল্লাল্লাহু আলাইহি ওয়াসাল্লামের", "সাল্লাল্লাহু আলাইহি ওয়া সাল্লামের"),
+        ("সাল্লাল্লাহু আলাইহি ওয়াসাল্লাম", "সাল্লাল্লাহু আলাইহি ওয়া সাল্লাম"),
+        ("রাসূলুল্লাহ", "রাসুলুল্লাহ"),
+        ("রাসূলের", "রাসুলের"),
+        ("রাসূলকে", "রাসুলকে"),
+        ("রাসূল", "রাসুল"),
+        ("সওয়াব", "সওয়াব"),
+        ("সওয়াব", "সওয়াব"),
+        ("তৌফিক", "তাওফিক"),
+        ("ইচ্ছেমতোই", "ইচ্ছেমতোই"),
+    ]
+    for src, dst in _islamic_fixes:
+        s = s.replace(_normalize_bn_unicode(src), _normalize_bn_unicode(dst))
+    # Give dignified breath pauses after section labels like "শিক্ষা:" / "মূল কথা:"
+    s = re.sub(r"(শিক্ষা|মূল কথা|উপসংহার|বর্ণনা|জিজ্ঞেস করলেন|বললেন)\s*:\s*", r"\1। ", s)
+    # Strip stray quotes/apostrophes/hyphens INSIDE words so IndicF5 never stutters mid-syllable
+    s = re.sub(r"[\u2018\u2019\u02bb\u02bc'`]", "", s)
+    s = re.sub(r"(?<=[\u0980-\u09FF])-(?=[\u0980-\u09FF])", "", s)
     # Spell standalone small Bangla digits cleanly for IndicF5 diction (spoken-only, SQLite stays verbatim)
     _num_words = {
         "১": "এক", "২": "দুই", "৩": "তিন", "৪": "চার", "৫": "পাঁচ",
