@@ -10,6 +10,11 @@ import path from "node:path";
 import net from "node:net";
 import { spawn } from "node:child_process";
 
+// Ensure Homebrew binaries (ffmpeg/ffprobe) resolve even when launched from Finder-bundled .app
+const EXTRA_BINS = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"];
+const curPath = (process.env.PATH || "/usr/bin:/bin:/usr/sbin:/sbin").split(":");
+process.env.PATH = [...new Set([...EXTRA_BINS, ...curPath].filter(Boolean))].join(":");
+
 const CACHE_DIR = path.join(os.homedir(), "Library/Caches/com.projuktilabs.islamic-reel-pl");
 const PROGRESS_FILE = path.join(CACHE_DIR, "job_progress.json");
 

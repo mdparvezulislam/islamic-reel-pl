@@ -33,6 +33,11 @@ import tempfile
 import time
 from typing import Any
 
+# macOS Finder-launched .app bundles strip /opt/homebrew/bin from PATH — guarantee ffmpeg/ffprobe/node resolve.
+_EXTRA_BINS = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"]
+_cur_path = os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+os.environ["PATH"] = ":".join(dict.fromkeys(p for p in _EXTRA_BINS + _cur_path.split(":") if p))
+
 from spoken_bangla_style import clean_spoken_book_name, dedupe_script_beats, simplify_bookish_bangla
 import live_scene_svgs
 import progress_log
@@ -995,8 +1000,8 @@ def build_audio_for_hadith(
 
         # Trim outer dead air + normalize each take identically to 48 kHz mono -16 LUFS
         _norm_af = (
-            "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-42dB,"
-            "areverse,silenceremove=start_periods=1:start_silence=0.10:start_threshold=-42dB,areverse,"
+            "silenceremove=start_periods=1:start_silence=0.14:start_threshold=-52dB,"
+            "areverse,silenceremove=start_periods=1:start_silence=0.14:start_threshold=-50dB,areverse,"
             "highpass=f=75,aresample=48000,"
             "loudnorm=I=-16.0:TP=-1.5:LRA=7"
         )
@@ -1047,14 +1052,14 @@ def build_audio_for_hadith(
                 full_norm, beats, full_speech_dur, cursor_offset=cursor
             )
 
-        # Auto-save clean 12s master voice reference for offline IndicF5 zero-shot reuse!
+        # Auto-save master voice reference ONLY if none exists yet (preserves user's curated ref + .txt sidecar!)
         ref_dir = DATA_DIR / "vault/voice_refs"
         ref_dir.mkdir(parents=True, exist_ok=True)
         master_ref = ref_dir / f"{voice_name.lower()}_master_ref.wav"
-        if used == "gemini-3.8-flash-tts" or not master_ref.exists():
+        if not master_ref.exists():
             try:
                 subprocess.run([
-                    "ffmpeg", "-y", "-i", str(full_norm), "-t", "12.5",
+                    "ffmpeg", "-y", "-i", str(full_norm), "-t", "9.6",
                     "-ar", "24000", "-ac", "1", "-c:a", "pcm_s16le", str(master_ref),
                 ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             except Exception:

@@ -18,6 +18,11 @@ from typing import Any
 
 import httpx
 
+# macOS Finder-launched .app bundles strip /opt/homebrew/bin from PATH — guarantee ffmpeg/ffprobe resolve.
+_EXTRA_BINS = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"]
+_cur_path = os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+os.environ["PATH"] = ":".join(dict.fromkeys(p for p in _EXTRA_BINS + _cur_path.split(":") if p))
+
 
 def mask_secret(value: str) -> str:
     clean = (value or "").strip()

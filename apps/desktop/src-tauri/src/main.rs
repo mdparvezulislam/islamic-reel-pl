@@ -260,7 +260,29 @@ fn claim_idempotent_publish(
         .map_err(redact_err)
 }
 
+fn ensure_macos_path() {
+    // Finder/Dock-launched macOS .app bundles only get `/usr/bin:/bin:/usr/sbin:/sbin`!
+    // Prepend Homebrew & local tool bins so ffmpeg, ffprobe, node, and ollama always resolve.
+    let home = std::env::var("HOME").unwrap_or_default();
+    let extra = [
+        "/opt/homebrew/bin".to_string(),
+        "/opt/homebrew/sbin".to_string(),
+        "/usr/local/bin".to_string(),
+        format!("{home}/.local/bin"),
+        format!("{home}/.cargo/bin"),
+    ];
+    let current = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin:/usr/sbin:/sbin".into());
+    let mut parts: Vec<String> = Vec::new();
+    for p in extra.iter().map(String::as_str).chain(current.split(':')) {
+        if !p.is_empty() && !parts.iter().any(|x| x == p) {
+            parts.push(p.to_string());
+        }
+    }
+    std::env::set_var("PATH", parts.join(":"));
+}
+
 fn main() {
+    ensure_macos_path();
     let data_dir = db::default_data_dir();
     let cache_dir = db::default_cache_dir();
     let db_path = db::init_database(&data_dir, &cache_dir)

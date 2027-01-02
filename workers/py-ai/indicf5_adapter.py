@@ -23,6 +23,11 @@ import subprocess
 import time
 from typing import Any
 
+# macOS Finder-launched .app bundles strip /opt/homebrew/bin from PATH — guarantee ffmpeg/ffprobe resolve.
+_EXTRA_BINS = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"]
+_cur_path = os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+os.environ["PATH"] = ":".join(dict.fromkeys(p for p in _EXTRA_BINS + _cur_path.split(":") if p))
+
 APP_BUNDLE_ID = "com.projuktilabs.islamic-reel-pl"
 DATA_DIR = pathlib.Path(
     os.environ.get(
@@ -37,11 +42,11 @@ VOICE_REFS_DIR = DATA_DIR / "vault/voice_refs"
 PREVIEWS_DIR = CACHE_DIR / "voice_previews"
 PROGRESS_FILE = CACHE_DIR / "job_progress.json"
 
-DEFAULT_REF_WAV = VOICE_REFS_DIR / "charon_master_ref_clean.wav"
-DEFAULT_REF_TXT = VOICE_REFS_DIR / "charon_master_ref_clean.txt"
+DEFAULT_REF_WAV = VOICE_REFS_DIR / "charon_master_ref.wav"
+DEFAULT_REF_TXT = VOICE_REFS_DIR / "charon_master_ref.txt"
 DEFAULT_REF_TEXT_FALLBACK = (
-    "একটা মজার আর সুন্দর কথা জানেন? "
-    "শুধু মন থেকে একটা ভালো কাজের নিয়ত করলেই, আপনার খাতায় একটা পুরো নেকী লেখা হয়ে যায়।"
+    "খালি পায়ে হেঁটে কার কাছে ছুটে গিয়েছিলেন যির ইবনে হুবাশ রাদিয়াল্লাহু আনহু? "
+    "চলুন, রিয়াদুস সালেহীন থেকে জেনে নিই এই চমৎকার ঘটনা।"
 )
 PREVIEW_SAMPLE_TEXT = (
     "সবকিছু আল্লাহর রাস্তায় দান করে দিতে ইচ্ছে করে কি? "
@@ -75,7 +80,7 @@ def clean_bn_for_indicf5(text: str) -> str:
     return " ".join(s.split()).strip()
 
 
-def _split_sentences(text: str, max_chunk_chars: int = 165) -> list[str]:
+def _split_sentences(text: str, max_chunk_chars: int = 240) -> list[str]:
     clean = clean_bn_for_indicf5(text)
     if not clean:
         return []
@@ -155,17 +160,26 @@ def list_voices() -> list[dict[str, Any]]:
             except Exception:
                 pass
         has_txt = p.with_suffix(".txt").exists()
+        is_raw_charon = p.name == "charon_master_ref.wav"
         is_clean_charon = p.name == "charon_master_ref_clean.wav"
         label = (
-            "Charon Clone (IndicF5 Master)"
-            if is_clean_charon
-            else ("Charon Master Ref (Raw)" if p.name == "charon_master_ref.wav" else p.stem.replace("_", " ").title())
+            "Charon Master Ref (Raw)"
+            if is_raw_charon
+            else ("Charon Clone (IndicF5 Master)" if is_clean_charon else p.stem.replace("_", " ").title())
         )
-        tag = "ref_text Aligned · MPS GPU" if (is_clean_charon or has_txt) else "Custom Reference WAV"
+        tag = (
+            "Preferred · ref_text Aligned · MPS GPU"
+            if (is_raw_charon and has_txt)
+            else ("ref_text Aligned · MPS GPU" if (is_clean_charon or has_txt) else "Custom Reference WAV")
+        )
         desc = (
-            "Verified 7.90s clean Gemini Charon reference + verbatim Bangla transcript (94.6% exact diction, 3.4% brightness match)."
-            if is_clean_charon
-            else f"Custom voice reference WAV ({round(p.stat().st_size / 1024)} KB) stored safely in Vault."
+            "Your preferred 9.58s Charon Master Ref (cleanly trimmed to 2 complete sentences + verbatim Bangla transcript for exact IndicF5 voice lock)."
+            if is_raw_charon
+            else (
+                "Verified 7.90s clean Gemini Charon reference + verbatim Bangla transcript (94.6% exact diction, 3.4% brightness match)."
+                if is_clean_charon
+                else f"Custom voice reference WAV ({round(p.stat().st_size / 1024)} KB) stored safely in Vault."
+            )
         )
         voices.append({
             "id": vid,
@@ -206,7 +220,7 @@ def synthesize(
     ref_wav: str | None = None,
     ref_text: str | None = None,
     device: str = "auto",
-    speed: float = 1.0,
+    speed: float = 0.90,
     nfe_step: int = 16,
     cfg_strength: float = 2.0,
     progress_job_id: str | None = None,

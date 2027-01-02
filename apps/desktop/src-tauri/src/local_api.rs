@@ -313,7 +313,14 @@ async fn send_file_range(
 }
 
 async fn run_ops(ctx: &LocalApiContext, args: &[String]) -> Result<Vec<u8>, String> {
+    let current_path = std::env::var("PATH").unwrap_or_else(|_| "/usr/bin:/bin:/usr/sbin:/sbin".into());
+    let enriched_path = if current_path.contains("/opt/homebrew/bin") {
+        current_path
+    } else {
+        format!("/opt/homebrew/bin:/opt/homebrew/sbin:/usr/local/bin:{current_path}")
+    };
     let output = Command::new(ctx.py_bin())
+        .env("PATH", enriched_path)
         .arg(ctx.studio_ops())
         .args(args)
         .stdout(Stdio::piped())

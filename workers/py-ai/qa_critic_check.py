@@ -20,11 +20,17 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import pathlib
 import re
 import subprocess
 import sys
 from typing import Any
+
+# macOS Finder-launched .app bundles strip /opt/homebrew/bin from PATH — guarantee ffmpeg/ffprobe resolve.
+_EXTRA_BINS = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"]
+_cur_path = os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+os.environ["PATH"] = ":".join(dict.fromkeys(p for p in _EXTRA_BINS + _cur_path.split(":") if p))
 
 REQUIRED_CATEGORIES: tuple[str, ...] = (
     "visual_fidelity",

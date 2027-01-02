@@ -48,6 +48,12 @@ import time
 import urllib.request
 from datetime import datetime, timezone
 
+# macOS Finder-launched .app bundles strip /opt/homebrew/bin from PATH — guarantee ffmpeg/ffprobe/node resolve.
+_EXTRA_BINS = ["/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin"]
+_cur_path = os.environ.get("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")
+_parts = [p for p in _EXTRA_BINS + _cur_path.split(":") if p]
+os.environ["PATH"] = ":".join(dict.fromkeys(_parts))
+
 APP_BUNDLE_ID = "com.projuktilabs.islamic-reel-pl"
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[2]
 DATA_DIR = pathlib.Path(
