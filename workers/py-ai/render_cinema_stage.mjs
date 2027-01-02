@@ -180,6 +180,8 @@ async function main() {
     "-c:v", "h264_videotoolbox",
     "-pix_fmt", "yuv420p",
     "-b:v", opts.bitrate,
+    "-maxrate", "3200k",
+    "-bufsize", "6400k",
     "-movflags", "+faststart",
     tmpOut
   );

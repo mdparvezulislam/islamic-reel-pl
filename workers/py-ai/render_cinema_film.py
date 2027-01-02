@@ -835,7 +835,7 @@ def run_render(hadith_id: str = "rs-১১", emit_stdout: bool = True, force_voi
                 "--fps", str(fps),
                 "--width", "1080",
                 "--height", "1920",
-                "--bitrate", "8.5M",
+                "--bitrate", "2600k",
                 "--job-id", job_id,
                 "--start-ts", f"{t0:.2f}",
             ],

@@ -798,6 +798,7 @@ async fn handle_conn(mut stream: TcpStream, ctx: LocalApiContext) -> std::io::Re
             None,
         ),
         ("POST", "/api/gemini/keys/test") => (vec!["gemini-keys-test".into()], None),
+        ("GET", "/api/llm-backup/status") => (vec!["llm-backup-status".into()], None),
         ("POST", "/api/publish/draft") => (
             vec![
                 "publish-draft".into(),

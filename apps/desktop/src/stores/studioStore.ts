@@ -343,6 +343,8 @@ interface StudioState {
   isBusyAction: boolean;
   renderProgress: RenderProgress | null;
   bgPublish: BgPublishState | null;
+  latestRenderedJobId: string | null;
+  clearLatestRenderedJob: () => void;
   dataDirDisplay: string;
   cacheDirDisplay: string;
 
@@ -480,6 +482,8 @@ export const useStudioStore = create<StudioState>((set, get) => ({
   isBusyAction: false,
   renderProgress: null,
   bgPublish: null,
+  latestRenderedJobId: null,
+  clearLatestRenderedJob: () => set({ latestRenderedJobId: null }),
   dataDirDisplay: "~/Library/Application Support/com.projuktilabs.islamic-reel-pl",
   cacheDirDisplay: "~/Library/Caches/com.projuktilabs.islamic-reel-pl",
 
@@ -893,16 +897,18 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       },
       lastActionNotice: null,
     });
+    let shownRenderedPreview = false;
     const poll = window.setInterval(async () => {
       try {
         const pr = await fetch(apiUrl("/api/automation/progress"), { cache: "no-store" });
         if (pr.ok) {
           const pd = await pr.json();
+          const stName = String(pd.stage || "Working");
           set({
             renderProgress: {
               active: Boolean(pd.active),
               pct: Number(pd.pct || 0),
-              stage: String(pd.stage || "Working"),
+              stage: stName,
               detail: String(pd.detail || ""),
               elapsed_sec: Number(pd.elapsed_sec || 0),
               voice_model: String(pd.voice_model || ""),
@@ -912,6 +918,20 @@ export const useStudioStore = create<StudioState>((set, get) => ({
               steps: Array.isArray(pd.steps) ? pd.steps : [],
             },
           });
+          // Instant video display the SECOND rendering finishes — don't wait for FB/YT/TG upload!
+          const jobIdLive = String(pd.job_id || "");
+          if (
+            !shownRenderedPreview &&
+            jobIdLive &&
+            (stName === "Complete" || stName.startsWith("Publishing"))
+          ) {
+            shownRenderedPreview = true;
+            await get().hydrateFromVault(true);
+            set({
+              latestRenderedJobId: jobIdLive,
+              activeRoute: "queue",
+            });
+          }
         }
       } catch {
         // ignore transient poll error
@@ -929,6 +949,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
       await get().hydrateFromVault(true);
       set({
         isBusyAction: false,
+        latestRenderedJobId: String(json.job_id || ""),
         renderProgress: {
           active: false,
           pct: 100,
@@ -937,7 +958,7 @@ export const useStudioStore = create<StudioState>((set, get) => ({
           elapsed_sec: Number(json.elapsed_sec || 0),
         },
         activeRoute: "queue",
-        lastActionNotice: `Rendered ${json.job_id} (${json.duration_sec}s, ${json.mp4_mb} MB).`,
+        lastActionNotice: `Rendered ${json.job_id} (${json.duration_sec}s, ${json.mp4_mb} MB) — ready to preview & publish!`,
         noticeTone: "success",
       });
     } catch (err) {

@@ -196,6 +196,42 @@ def _raise_with_body(resp: httpx.Response, label: str) -> None:
         raise RuntimeError(f"{label} HTTP {resp.status_code}: {resp.text[:220]}")
 
 
+def ensure_fast_upload_mp4(mp4_path: Path, max_mb: float = 48.0) -> Path:
+    """If an MP4 exceeds `max_mb`, creates a crisp cached VideoToolbox upload copy (~2.2 Mbps)
+    in ~4s on M1 GPU so home uplinks NEVER hit write timeouts. Keeps the full-res master untouched!
+    """
+    if not mp4_path.exists():
+        return mp4_path
+    size_mb = mp4_path.stat().st_size / (1024 * 1024)
+    if size_mb <= max_mb:
+        return mp4_path
+    import subprocess as _sp
+    cache_dir = Path.home() / "Library/Caches/com.projuktilabs.islamic-reel-pl/fast_uploads"
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    dst = cache_dir / f"{mp4_path.parent.name}_{int(mp4_path.stat().st_size)}.mp4"
+    if dst.exists() and dst.stat().st_size > 100_000 and dst.stat().st_size < mp4_path.stat().st_size:
+        return dst
+    tmp = dst.with_suffix(".tmp.mp4")
+    try:
+        _sp.run(
+            [
+                "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                "-i", str(mp4_path),
+                "-c:v", "h264_videotoolbox", "-pix_fmt", "yuv420p",
+                "-b:v", "2200k", "-maxrate", "2800k", "-bufsize", "5600k",
+                "-c:a", "copy", "-movflags", "+faststart",
+                str(tmp),
+            ],
+            check=True,
+        )
+        tmp.replace(dst)
+        if dst.exists() and dst.stat().st_size > 100_000:
+            return dst
+    except Exception:
+        tmp.unlink(missing_ok=True)
+    return mp4_path
+
+
 def publish_facebook_reel(
     mp4_path: Path,
     description_bn: str,
@@ -222,7 +258,8 @@ def publish_facebook_reel(
         }
 
     page_token = _resolve_fb_page_token(page_id, token, version)
-    payload = mp4_path.read_bytes()
+    upload_path = ensure_fast_upload_mp4(mp4_path, max_mb=48.0)
+    payload = upload_path.read_bytes()
     file_size = len(payload)
     if file_size < 10_000:
         raise RuntimeError(f"MP4 too small or incomplete ({file_size} bytes) — wait for render to finish.")
@@ -232,13 +269,13 @@ def publish_facebook_reel(
     dur_sec = 0.0
     try:
         dur_out = _sp.check_output(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(mp4_path)],
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(upload_path)],
             text=True,
         ).strip()
         dur_sec = float(dur_out)
     except Exception:
         dur_sec = 0.0
-    timeout = httpx.Timeout(connect=10.0, read=180.0, write=180.0, pool=10.0)
+    timeout = httpx.Timeout(connect=15.0, read=300.0, write=600.0, pool=15.0)
 
     if dur_sec > 89.5:
         with httpx.Client(timeout=timeout) as client:
@@ -394,7 +431,7 @@ def publish_youtube_short(
     client_secret = creds.get("client_secret", "")
     token_uri = creds.get("token_uri", "https://oauth2.googleapis.com/token")
 
-    timeout = httpx.Timeout(connect=10.0, read=120.0, write=120.0, pool=10.0)
+    timeout = httpx.Timeout(connect=15.0, read=300.0, write=600.0, pool=15.0)
     with httpx.Client(timeout=timeout) as client:
         tok_resp = client.post(
             token_uri,
@@ -408,7 +445,8 @@ def publish_youtube_short(
         _raise_with_body(tok_resp, "YouTube OAuth")
         access_token = tok_resp.json()["access_token"]
 
-        payload = mp4_path.read_bytes()
+        upload_path = ensure_fast_upload_mp4(mp4_path, max_mb=48.0)
+        payload = upload_path.read_bytes()
         file_size = len(payload)
         if file_size < 10_000:
             raise RuntimeError(f"MP4 too small or incomplete ({file_size} bytes) — wait for render to finish.")

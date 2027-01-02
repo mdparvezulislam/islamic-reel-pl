@@ -714,51 +714,21 @@ def synthesize_chunk_verified(
                 data: bytes | None = None
                 mime = "audio/wav"
 
-                # Primary path: official Gemini 3.8 `interactions.create` with `speech_metadata.style`
-                # -> warm human emotional Alim delivery WITHOUT speaking English instructions aloud!
-                if hasattr(client, "interactions"):
-                    try:
-                        interaction = client.interactions.create(
-                            model=model_id,
-                            input=[{
-                                "type": "user_input",
-                                "content": [{
-                                    "type": "text",
-                                    "text": text.strip(),
-                                    "annotations": [{
-                                        "type": "speech_metadata",
-                                        "style": style_prompt,
-                                    }],
-                                }],
-                            }],
-                            response_format={"type": "audio"},
-                            generation_config={
-                                "speech_config": [{"voice": voice_name}],
-                            },
-                        )
-                        data, mime = _extract_interaction_audio_bytes(interaction)
-                    except Exception as iexc:
-                        imsg = str(iexc)
-                        if "429" in imsg or "RESOURCE_EXHAUSTED" in imsg or "403" in imsg or "API_KEY_INVALID" in imsg:
-                            raise iexc
-                        print(f"[tts-style] {model_id} interactions fallback to generate_content: {imsg[:110]}", flush=True)
-
-                # Safe fallback: pure Bangla transcript only via `generate_content`
-                if not data:
-                    resp = client.models.generate_content(
-                        model=model_id,
-                        contents=plain_text,
-                        config={
-                            "response_modalities": ["AUDIO"],
-                            "speech_config": {
-                                "voice_config": {"prebuilt_voice_config": {"voice_name": voice_name}}
-                            },
+                # Direct verified `generate_content` call (consistent tone/speed, zero flaky interactions retry!)
+                resp = client.models.generate_content(
+                    model=model_id,
+                    contents=plain_text,
+                    config={
+                        "response_modalities": ["AUDIO"],
+                        "speech_config": {
+                            "voice_config": {"prebuilt_voice_config": {"voice_name": voice_name}}
                         },
-                    )
-                    part = resp.candidates[0].content.parts[0]
-                    mime = (part.inline_data.mime_type or "").lower()
-                    raw = part.inline_data.data
-                    data = bytes(raw) if isinstance(raw, (bytes, bytearray)) else base64.b64decode(raw)
+                    },
+                )
+                part = resp.candidates[0].content.parts[0]
+                mime = (part.inline_data.mime_type or "").lower()
+                raw = part.inline_data.data
+                data = bytes(raw) if isinstance(raw, (bytes, bytearray)) else base64.b64decode(raw)
 
                 _write_audio_bytes_to_wav(data, mime, out_wav)
                 d = probe_duration(out_wav)
@@ -807,7 +777,7 @@ def build_audio_for_hadith(
     lexicon_rules = load_pronunciation_lexicon()
     beats = build_beats_for_hadith(h)
     script_hash = hashlib.sha256(
-        json.dumps(["bd-gold-v8-human-2pass", voice_name, len(lexicon_rules), [b["narration_bn"] for b in beats]], ensure_ascii=False).encode("utf-8")
+        json.dumps(["bd-gold-v9-easy-sync", voice_name, len(lexicon_rules), [b["narration_bn"] for b in beats]], ensure_ascii=False).encode("utf-8")
     ).hexdigest()[:16]
 
     # Strict cache hit: hash MUST match, MUST be primary gemini-3.8-flash-tts, AND pass trailing-silence check!
@@ -851,7 +821,8 @@ def build_audio_for_hadith(
         # Guarantees 100% identical voice identity across every beat AND gives 10x Free-Tier quota
         # (10 reels/day on flash-lite-tts + 10 reels/day on flash-tts = 20 full reels/day!).
         report_progress(True, 10, "Bangla Voice (1-Pass)", f"Synthesizing all {len(beats)} beats in ONE consistent {voice_name} take", t0, job_id)
-        joined_script = " <short pause>\n\n".join(
+        # Clean paragraph breaks ONLY — NEVER inject literal `<short pause>` tags into TTS text!
+        joined_script = "\n\n".join(
             apply_lexicon_for_tts(b["narration_bn"], lexicon_rules).strip() for b in beats
         )
         # Keep plain Bangla (no `<short pause>` tags) for local IndicF5 / captions
@@ -872,7 +843,23 @@ def build_audio_for_hadith(
         except Exception:
             pass
 
+        # Check total word count: if long (>145 words), split into 2 balanced halves for:
+        #   1) Zero Gemini tone/speed drift after 00:50
+        #   2) Exact cross-half caption lock (each half aligned independently!)
+        #   3) Only 2 API calls (still super quota-friendly!)
+        total_words_plan = sum(len(b["narration_bn"].split()) for b in beats)
+        use_two_halves = len(beats) >= 8 and total_words_plan > 145
+        mid_idx = len(beats) // 2 if use_two_halves else len(beats)
+        half1_beats = beats[:mid_idx]
+        half2_beats = beats[mid_idx:] if use_two_halves else []
+        joined_h1 = "\n\n".join(apply_lexicon_for_tts(b["narration_bn"], lexicon_rules).strip() for b in half1_beats)
+        joined_h2 = "\n\n".join(apply_lexicon_for_tts(b["narration_bn"], lexicon_rules).strip() for b in half2_beats)
+        joined_script = joined_script_plain
+
         full_raw = work / "full_raw.wav"
+        half1_raw = work / "half1_raw.wav"
+        half2_raw = work / "half2_raw.wav"
+        split_ok = False
         used = ""
         if pref_engine in ("indicf5", "banglabox"):
             import indicf5_adapter
@@ -915,23 +902,50 @@ def build_audio_for_hadith(
                         )
                         continue
                     try:
-                        report_progress(
-                            True, 12, f"Bangla Voice ({short_m})",
-                            f"Trying Key #{kidx+1}/{len(keys)} · single {voice_name} take",
-                            t0, job_id, voice_model=f"{model_cand} · Key #{kidx+1}",
-                        )
                         kc = genai.Client(api_key=api_k, http_options={"api_version": "v1beta"})
-                        used = synthesize_chunk_verified(
-                            kc, joined_script, full_raw, voice_name=voice_name, locked_model=model_cand
-                        )
+                        if use_two_halves:
+                            report_progress(
+                                True, 12, f"Bangla Voice ({short_m} · Part 1/2)",
+                                f"Trying Key #{kidx+1}/{len(keys)} · balanced {voice_name} half 1 ({len(half1_beats)} beats)",
+                                t0, job_id, voice_model=f"{model_cand} · Key #{kidx+1}",
+                            )
+                            used = synthesize_chunk_verified(
+                                kc, joined_h1, half1_raw, voice_name=voice_name, locked_model=model_cand
+                            )
+                            report_progress(
+                                True, 20, f"Bangla Voice ({short_m} · Part 2/2)",
+                                f"Key #{kidx+1} · balanced {voice_name} half 2 ({len(half2_beats)} beats)",
+                                t0, job_id, voice_model=f"{model_cand} · Key #{kidx+1}",
+                            )
+                            synthesize_chunk_verified(
+                                kc, joined_h2, half2_raw, voice_name=voice_name, locked_model=model_cand
+                            )
+                            split_ok = True
+                        else:
+                            report_progress(
+                                True, 12, f"Bangla Voice ({short_m})",
+                                f"Trying Key #{kidx+1}/{len(keys)} · single {voice_name} take",
+                                t0, job_id, voice_model=f"{model_cand} · Key #{kidx+1}",
+                            )
+                            used = synthesize_chunk_verified(
+                                kc, joined_script, full_raw, voice_name=voice_name, locked_model=model_cand
+                            )
                         report_progress(
                             True, 26, "Voice Synthesized",
-                            f"Success via {used} (Key #{kidx+1} · {voice_name})",
+                            f"Success via {used} (Key #{kidx+1} · {voice_name}{' · 2-part locked' if split_ok else ''})",
                             t0, job_id, status="ok", voice_model=f"{used} · Key #{kidx+1} ({voice_name})",
                         )
                         break
                     except Exception as exc:
                         last_gem_exc = exc
+                        used = ""
+                        split_ok = False
+                        for _pf in (half1_raw, half2_raw, full_raw):
+                            try:
+                                if _pf.exists():
+                                    _pf.unlink()
+                            except Exception:
+                                pass
                         emsg = str(exc)
                         if "429" in emsg or "RESOURCE_EXHAUSTED" in emsg:
                             short_err = "429 Quota"
@@ -979,21 +993,61 @@ def build_audio_for_hadith(
         locked_model = used
         providers_used = [used] * len(beats)
 
-        # Trim outer dead air + normalize full take to 48 kHz mono -16 LUFS
+        # Trim outer dead air + normalize each take identically to 48 kHz mono -16 LUFS
+        _norm_af = (
+            "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-42dB,"
+            "areverse,silenceremove=start_periods=1:start_silence=0.10:start_threshold=-42dB,areverse,"
+            "highpass=f=75,aresample=48000,"
+            "loudnorm=I=-16.0:TP=-1.5:LRA=7"
+        )
+        # Guard: guarantee synthesized audio exists on disk before running FFmpeg normalization
+        if not ((split_ok and half1_raw.exists() and half2_raw.exists()) or full_raw.exists()):
+            raise RuntimeError(
+                f"Voice synthesis did not produce an audio file (used={used or 'none'}, split_ok={split_ok})."
+            )
         full_norm = work / "full_norm.wav"
-        subprocess.run([
-            "ffmpeg", "-y", "-i", str(full_raw),
-            "-af", (
-                "silenceremove=start_periods=1:start_silence=0.05:start_threshold=-42dB,"
-                "areverse,silenceremove=start_periods=1:start_silence=0.10:start_threshold=-42dB,areverse,"
-                "highpass=f=75,aresample=48000,"
-                "loudnorm=I=-16.0:TP=-1.5:LRA=7"
-            ),
-            "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(full_norm),
-        ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        import acoustic_align_bn
+        if split_ok and half1_raw.exists() and half2_raw.exists():
+            h1_norm = work / "half1_norm.wav"
+            h2_norm = work / "half2_norm.wav"
+            gap_wav = work / "mid_gap.wav"
+            for _src, _dst in ((half1_raw, h1_norm), (half2_raw, h2_norm)):
+                subprocess.run(
+                    ["ffmpeg", "-y", "-i", str(_src), "-af", _norm_af, "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(_dst)],
+                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                )
+            mid_gap_sec = 0.40
+            subprocess.run(
+                ["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=48000:cl=mono", "-t", f"{mid_gap_sec:.3f}", str(gap_wav)],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            cat_in = work / "halves.txt"
+            cat_in.write_text(f"file '{h1_norm}'\nfile '{gap_wav}'\nfile '{h2_norm}'\n", encoding="utf-8")
+            subprocess.run(
+                ["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(cat_in), "-c:a", "pcm_s16le", str(full_norm)],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            d1 = probe_duration(h1_norm)
+            d2 = probe_duration(h2_norm)
+            al1 = acoustic_align_bn.align_beats_acoustically(h1_norm, half1_beats, d1, cursor_offset=cursor)
+            al2 = acoustic_align_bn.align_beats_acoustically(h2_norm, half2_beats, d2, cursor_offset=cursor + d1 + mid_gap_sec)
+            for idx_fix, row_al in enumerate(al2, start=len(al1)):
+                row_al["index"] = idx_fix
+            # Bridge visual hold cleanly across the exact mid gap
+            if al1 and al2:
+                al1[-1]["end_sec"] = al2[0]["start_sec"]
+            aligned = al1 + al2
+        else:
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", str(full_raw), "-af", _norm_af, "-ar", "48000", "-ac", "1", "-c:a", "pcm_s16le", str(full_norm)],
+                check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            )
+            full_speech_dur = probe_duration(full_norm)
+            aligned = acoustic_align_bn.align_beats_acoustically(
+                full_norm, beats, full_speech_dur, cursor_offset=cursor
+            )
 
-        # Auto-save clean 12s master voice reference for offline BanglaBox zero-shot reuse!
-        # Always refresh when coming from primary `gemini-3.8-flash-tts` so fallback matches the best voice!
+        # Auto-save clean 12s master voice reference for offline IndicF5 zero-shot reuse!
         ref_dir = DATA_DIR / "vault/voice_refs"
         ref_dir.mkdir(parents=True, exist_ok=True)
         master_ref = ref_dir / f"{voice_name.lower()}_master_ref.wav"
@@ -1014,12 +1068,6 @@ def build_audio_for_hadith(
             True, 29, "Pacing Verified",
             f"{total_words_spoken} words · {measured_wpm} WPM · {full_speech_dur:.1f}s (target ~125–138 WPM)",
             t0, job_id, status="ok",
-        )
-
-        # Sub-50ms Acoustic Beat & Word Alignment (FFmpeg silencedetect + global DP, 0.3s, 0 MB RAM!)
-        import acoustic_align_bn
-        aligned = acoustic_align_bn.align_beats_acoustically(
-            full_norm, beats, full_speech_dur, cursor_offset=cursor
         )
         for beat, al in zip(beats, aligned):
             beat["caption_bn"] = al["caption_bn"]

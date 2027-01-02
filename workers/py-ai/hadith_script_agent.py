@@ -36,11 +36,20 @@ WEAK_FILLER_PHRASES = (
     "একটি চমৎকার ঘটনা এসেছে",
     "খুব সুন্দর একটি ঘটনা শুনিয়েছেন",
     "খুব সুন্দর একটি ঘটনা শুনিয়েছেন",
+    "জেনে নিই এই চমৎকার ঘটনা",
     "অত্যন্ত মর্যাদাপূর্ণ",
     "খুবই গুরুত্বপূর্ণ একটি হাদিস",
     "আসুন জেনে নেই",
     "একটা সুন্দর আর দরকারি হাদিস আজ আমরা",
     "প্রতিদিনের জীবন বদলে দিতে পারে",
+    "জীবনের প্রতিটি পদক্ষেপে",
+)
+
+BOOKISH_BAN_WORDS = (
+    "উপস্থিত হলেন", "উপস্থিত হলাম", "অন্বেষণকারী", "অন্বেষণ", "অবধি",
+    "জানাবাত", "মলমূত্র ত্যাগ", "নিদ্রার পর", "একদা", "এমতাবস্থায়",
+    "অতএব", "অতঃপর", "মূলত", "উদ্দেশ্যে", "পরম ভালোবেসে", "নিবেদন করলেন",
+    "সম্পাদন", "লিপিবদ্ধ", "সংকল্প", "পরিত্যাগ", "প্রারম্ভে", "বিত্তবান",
 )
 
 _STOP_WORDS = {
@@ -157,6 +166,8 @@ def score_script_coverage(orig_bn: str, beats: list[dict[str, Any]]) -> dict[str
     token_cov = round(100.0 * tok_hits / max(1, len(all_orig_toks)), 1)
 
     filler_hits = [p for p in WEAK_FILLER_PHRASES if p in script_text]
+    bookish_hits = [w for w in BOOKISH_BAN_WORDS if w in script_text]
+    long_beats = [b.get("id", "?") for b in beats if len(str(b.get("narration_bn") or "").split()) > 24]
     book_leak = bool(re.search(r"১\s*[-–]\s*৪\s*খ[ন্ডণড]", script_text))
     words_total = len(script_text.split())
     est_sec = round(words_total / (132.0 / 60.0), 1)
@@ -167,6 +178,8 @@ def score_script_coverage(orig_bn: str, beats: list[dict[str, Any]]) -> dict[str
         "token_coverage_pct": token_cov,
         "missing_clauses": missing_clauses,
         "filler_hits": filler_hits,
+        "bookish_hits": bookish_hits,
+        "long_beats": long_beats,
         "book_leak": book_leak,
         "beat_count": len(beats),
         "word_count": words_total,
@@ -377,22 +390,22 @@ def generate_full_hadith_script(
         return beats, {**score_script_coverage(orig_bn, beats), "source": "deterministic_full"}
 
     draft_prompt = (
-        "তুমি একজন বিশ্বমানের বাংলাদেশি ইসলামিক গল্পকার ও **Hadith Script Director**। "
-        "নিচের হাদিসের **প্রতিটি অংশ, ঘটনা, সংলাপ, শর্ত, সংখ্যা ও উপদেশ ১০০% সম্পূর্ণভাবে** কভার করে "
-        "একটি শক্তিশালী, হৃদয়স্পর্শী ও সহজ দৈনন্দিন বাংলাদেশি বাংলা ভিডিও স্ক্রিপ্ট লেখো।\n\n"
+        "তুমি একজন দারুণ জনপ্রিয়, আন্তরিক বাংলাদেশি ইসলামিক গল্পকার! "
+        "তোমার কাজ: নিচের হাদিসটাকে **এতটাই সহজ, মজাদার, প্রাণবন্ত ও মন ছুঁয়ে যাওয়া দৈনন্দিন বাংলায়** বলা "
+        "যেন একজন বন্ধু বা বড় ভাই চায়ের আড্ডায় সবাইকে জমিয়ে গল্প শোনাচ্ছেন — কেউ স্ক্রল না করে শেষ পর্যন্ত শুনে যায়!\n\n"
         f"{SPOKEN_BANGLA_SYSTEM_RULES}\n\n"
-        "অতিরিক্ত কঠোর নিয়ম (১০০% ফুল হাদিস কভারেজ!):\n"
-        f"- মোট **{min_b} থেকে {max_b}টি বিট** লিখবে (আনুমানিক **~{target_w} শব্দ** — কখনো হাদিস কেটে ছোট করবে না!)।\n"
-        "- নিচের চেকলিস্টের **প্রতিটি পয়েন্ট (১ থেকে সবগুলো)** গল্পে আসতে হবে — একটি সংলাপ, শর্ত বা সংখ্যাও বাদ দেবে না!\n"
-        "- শুরুতে শক্তিশালী প্রশ্ন/টেনশন দিয়ে **হুক** দেবে (কোনো ফাঁকা ইন্ট্রো যেমন 'একটি চমৎকার ঘটনা এসেছে' বা 'অত্যন্ত মর্যাদাপূর্ণ' লিখবে না!)।\n"
+        "অতিরিক্ত কঠোর নিয়ম (১০০% ফুল হাদিস + সুপার সহজ বাংলা!):\n"
+        f"- মোট **{min_b} থেকে {max_b}টি ছোট, স্মার্ট বিট** লিখবে (আনুমানিক **~{target_w} শব্দ**)।\n"
+        "- **চেকলিস্টের কঠিন বইয়ের ভাষা হুবহু কপি করবে না!** প্রতিটি পয়েন্টের **আসল অর্থ** নিয়ে **নিজের সহজ বাংলায় (প্রতি বাক্যে ৮–১৬ শব্দ, প্রতি বিটে সর্বোচ্চ ২০–২২ শব্দ!)** বলবে — যাতে ভয়েস পড়ার সময় একদম মানুষের মতো সাবলীল, ধীর ও সুন্দর শোনায়!\n"
+        "- **শুরুতে কৌতূহলী, মজাদার বা মন ছুঁয়ে যাওয়া হুক** (যেমন: 'জানেন? একটা ছোট্ট প্রশ্নের উত্তর জানতে…' বা সরাসরি গল্পের চমক — কখনো ফাঁকা ইন্ট্রো নয়!)।\n"
         f"- বইয়ের নাম শুধু **'{short_book}'** বলবে (কখনো '(১-৪ খন্ড)' বলবে না)।\n"
         "- মহিলা সাহাবীর ক্ষেত্রে অবশ্যই **'রাদিয়াল্লাহু আনহা'**, পুরুষ সাহাবীর ক্ষেত্রে **'রাদিয়াল্লাহু আনহু'** বলবে।\n"
-        "- কোনো তথ্য নিজে বানাবে না; শুধু নিচের হাদিস থেকেই বলবে।\n"
-        "- শেষে ১টি বাস্তব জীবনের শিক্ষা ও আন্তরিক ছোট দোয়া যোগ করবে।\n"
+        "- কোনো তথ্য, অতিরঞ্জিত ভঙ্গি, হাসি, বা কাল্পনিক দৃশ্য নিজে বানাবে না; শুধু নিচের হাদিসের আসল অর্থ থেকেই বলবে।\n"
+        "- শেষে ১টি বাস্তব জীবনের মজার/গভীর শিক্ষা ও ছোট আন্তরিক দোয়া যোগ করবে।\n"
         "- Strict JSON array রিটার্ন করবে, প্রতিটি অবজেক্টে থাকবে: `narration_bn`, `caption_bn`, `pill`।\n\n"
         f"গ্রন্থ: {short_book} | হাদিস নং: {h.get('hadith_number', '')} | মান: {h.get('grade', '')} ({h.get('grade_source', '')})\n"
         f"রাবী: {h.get('narrator_bn', '')}\n\n"
-        f"সম্পূর্ণ হাদিস চেকলিস্ট (প্রতিটি লাইন স্ক্রিপ্টে থাকতে হবে!):\n{checklist}\n"
+        f"মূল হাদিসের পয়েন্টসমূহ (অর্থ ১০০% রাখবে, কিন্তু ভাষা পুরো সহজ করে বলবে!):\n{checklist}\n"
     )
 
     raw_arr = _call_gemini_json(draft_prompt, "script-agent-draft")
@@ -404,22 +417,30 @@ def generate_full_hadith_script(
     metrics = score_script_coverage(orig_bn, beats)
     metrics["source"] = "script_agent_pass1"
 
-    # Pass 2: Coverage Critic & Auto-Refiner if ANY important part was skipped!
-    if metrics["clause_coverage_pct"] < 85.0 or metrics["missing_clauses"] or metrics["filler_hits"]:
-        missing_txt = "\n".join(f"- {c}" for c in metrics["missing_clauses"]) or "(কিছু নেই — শুধু আরও শক্তিশালী ও স্পষ্ট করো)"
+    # Pass 2: Coverage + Readability Critic & Auto-Refiner!
+    if (
+        metrics["clause_coverage_pct"] < 85.0
+        or metrics["missing_clauses"]
+        or metrics["filler_hits"]
+        or metrics["bookish_hits"]
+        or metrics["long_beats"]
+    ):
+        missing_txt = "\n".join(f"- {c}" for c in metrics["missing_clauses"]) or "(সব অংশ আছে — ভাষা আরও সহজ, প্রাণবন্ত ও ছোট বাক্যের করো)"
         filler_note = f"\n- এই দুর্বল ফাঁকা বাক্যগুলো মুছে ফেলবে: {metrics['filler_hits']}" if metrics["filler_hits"] else ""
+        bookish_note = f"\n- এই কঠিন বইয়ের শব্দগুলো পুরোপুরি বাদ দিয়ে সহজ দৈনন্দিন বাংলা লিখবে: {metrics['bookish_hits']}" if metrics["bookish_hits"] else ""
+        len_note = "\n- প্রতিটি বিট সর্বোচ্চ ২০–২২ শব্দের মধ্যে রাখবে (লম্বা বাক্য ছোট করে ভেঙে দাও, যাতে ভয়েস তাড়াহুড়ো না করে)!" if metrics["long_beats"] else ""
         draft_json = json.dumps(
             [{"narration_bn": b["narration_bn"], "caption_bn": b["caption_bn"], "pill": b.get("pill", "")} for b in beats],
             ensure_ascii=False,
         )
         refine_prompt = (
-            "তুমি একজন কঠোর **Hadith Script Editor**। নিচের খসড়া স্ক্রিপ্টে মূল হাদিসের কিছু গুরুত্বপূর্ণ অংশ বাদ পড়েছে!\n"
-            f"খসড়াটি সংশোধন করে **মোট {min_b}–{max_b}টি বিটে** এমনভাবে পরিপূর্ণ করো যাতে:\n"
-            "1. নিচের **বাদ পড়া প্রতিটি অংশ** স্বাভাবিকভাবে, সহজ ও হৃদয়স্পর্শী বাংলাদেশি বাংলায় যুক্ত হয়।\n"
-            "2. কোনো পুনরাবৃত্তি বা বানোয়াট কথা না থাকে, হুক আরও শক্তিশালী হয়।\n"
-            f"3. বইয়ের নাম শুধু '{short_book}', আর মহিলা সাহাবীদের জন্য 'রাদিয়াল্লাহু আনহা' ব্যবহার করা হয়।{filler_note}\n"
+            "তুমি একজন কঠোর **Hadith Script Editor**। নিচের খসড়া স্ক্রিপ্টে কিছু অংশ বাদ পড়েছে বা ভাষা এখনো বইয়ের মতো কঠিন/লম্বা!\n"
+            f"খসড়াটি সংশোধন করে **মোট {min_b}–{max_b}টি বিটে** এমনভাবে সহজ ও মজার করো যাতে:\n"
+            "1. নিচের **বাদ পড়া প্রতিটি অংশ** স্বাভাবিকভাবে, সুপার সহজ বাংলাদেশি বাংলায় যুক্ত হয়।\n"
+            "2. কোনো কঠিন বইয়ের শব্দ, অতিরঞ্জিত কাল্পনিক ভঙ্গি বা পুনরাবৃত্তি না থাকে; শুনতে যেন গল্পের মতো দারুণ ও একদম খাঁটি লাগে।\n"
+            f"3. বইয়ের নাম শুধু '{short_book}', আর মহিলা সাহাবীদের জন্য 'রাদিয়াল্লাহু আনহা' ব্যবহার করা হয়।{filler_note}{bookish_note}{len_note}\n"
             "4. Strict JSON array (`narration_bn`, `caption_bn`, `pill`) রিটার্ন করবে।\n\n"
-            f"বাদ পড়া হাদিস অংশসমূহ (অবশ্যই যোগ করতে হবে!):\n{missing_txt}\n\n"
+            f"বাদ পড়া হাদিস অংশসমূহ (সহজ বাংলায় যোগ করতে হবে!):\n{missing_txt}\n\n"
             f"বর্তমান খসড়া:\n{draft_json}\n"
         )
         refined_arr = _call_gemini_json(refine_prompt, "script-agent-refine")

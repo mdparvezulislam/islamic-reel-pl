@@ -106,14 +106,23 @@ export function ConnectionsPage() {
   const [ytRefreshInput, setYtRefreshInput] = useState("");
   const [geminiInput, setGeminiInput] = useState("");
   const [elevenInput, setElevenInput] = useState("");
+  const [groqKeyInput, setGroqKeyInput] = useState("");
+  const [groqModelInput, setGroqModelInput] = useState("");
+  const [orKeyInput, setOrKeyInput] = useState("");
+  const [orModelInput, setOrModelInput] = useState("");
+  const [llmBackup, setLlmBackup] = useState<{
+    groq: { configured: boolean; hint: string; model: string };
+    openrouter: { configured: boolean; hint: string; model: string };
+  } | null>(null);
   const [savingKey, setSavingKey] = useState<string | null>(null);
 
   const loadAll = async (verifyFb = false) => {
     try {
-      const [tgRes, pubRes, autoRes] = await Promise.all([
+      const [tgRes, pubRes, autoRes, llmRes] = await Promise.all([
         fetch(apiUrl("/api/telegram/status"), { cache: "no-store" }),
         fetch(apiUrl(`/api/publish/check${verifyFb ? "?verifyFb=1" : ""}`), { cache: "no-store" }),
         fetch(apiUrl("/api/automation/status"), { cache: "no-store" }),
+        fetch(apiUrl("/api/llm-backup/status"), { cache: "no-store" }),
       ]);
       if (tgRes.ok) {
         const d: TelegramStatus = await tgRes.json();
@@ -121,6 +130,10 @@ export function ConnectionsPage() {
         if (d.chat_id) setTgChatInput(d.chat_id);
       }
       if (pubRes.ok) setPub(await pubRes.json());
+      if (llmRes.ok) {
+        const l = await llmRes.json();
+        setLlmBackup({ groq: l.groq, openrouter: l.openrouter });
+      }
       if (autoRes.ok) {
         const a: AutomationStatus = await autoRes.json();
         setAuto(a);
@@ -752,6 +765,116 @@ export function ConnectionsPage() {
 
       {/* Multi-Key Gemini Pool (Auto-Rotate on 429) */}
       <GeminiKeyPoolCard />
+
+      {/* Free Cloud LLM Backup Chain (Groq -> OpenRouter :free) */}
+      <StudioCard className="space-y-4">
+        <SectionTitle
+          title="Free Backup AI Models (Groq + OpenRouter)"
+          subtitle="Automatic free cloud fallback for full-Hadith scripts & captions whenever Gemini keys hit 429 limits. Keys are write-only in .env.local."
+          action={
+            <Pill tone={llmBackup?.groq.configured || llmBackup?.openrouter.configured ? "verified" : "neutral"}>
+              {llmBackup?.groq.configured || llmBackup?.openrouter.configured ? "Backup Ready" : "Optional"}
+            </Pill>
+          }
+        />
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="p-3.5 rounded-control bg-studio-elevated border border-studio-border space-y-2.5">
+            <div className="flex items-center justify-between text-xs gap-2">
+              <span className="font-semibold text-studio-text flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5 text-studio-accent" />
+                Groq (Free Tier)
+              </span>
+              <Pill tone={llmBackup?.groq.configured ? "verified" : "warning"}>
+                {llmBackup?.groq.configured ? `Set · ${llmBackup.groq.hint}` : "Not Set"}
+              </Pill>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={groqKeyInput}
+                onChange={(e) => setGroqKeyInput(e.target.value)}
+                placeholder="Paste GROQ_API_KEY (gsk_...)"
+                aria-label="Groq API Key"
+                className="flex-1 min-w-0 min-h-[34px] px-3 rounded-control text-xs font-mono bg-studio-bg border border-studio-border"
+              />
+              <button
+                type="button"
+                disabled={savingKey === "GROQ_API_KEY"}
+                onClick={() => void saveEnvKey("GROQ_API_KEY", groqKeyInput, "Groq API Key", () => setGroqKeyInput(""))}
+                className="px-3 rounded-control text-xs font-semibold border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated shrink-0"
+              >
+                Save
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={groqModelInput}
+                onChange={(e) => setGroqModelInput(e.target.value)}
+                placeholder={`Model: ${llmBackup?.groq.model || "openai/gpt-oss-120b"}`}
+                aria-label="Groq Model Override"
+                className="flex-1 min-w-0 min-h-[32px] px-3 rounded-control text-[11px] font-mono bg-studio-bg border border-studio-border"
+              />
+              <button
+                type="button"
+                disabled={savingKey === "GROQ_MODEL" || !groqModelInput.trim()}
+                onClick={() => void saveEnvKey("GROQ_MODEL", groqModelInput, "Groq Model", () => setGroqModelInput(""))}
+                className="px-2.5 rounded-control text-[11px] font-semibold border border-studio-border bg-studio-surface hover:bg-studio-elevated shrink-0 disabled:opacity-50"
+              >
+                Set
+              </button>
+            </div>
+          </div>
+
+          <div className="p-3.5 rounded-control bg-studio-elevated border border-studio-border space-y-2.5">
+            <div className="flex items-center justify-between text-xs gap-2">
+              <span className="font-semibold text-studio-text flex items-center gap-1.5">
+                <KeyRound className="w-3.5 h-3.5 text-studio-accent" />
+                OpenRouter (:free)
+              </span>
+              <Pill tone={llmBackup?.openrouter.configured ? "verified" : "warning"}>
+                {llmBackup?.openrouter.configured ? `Set · ${llmBackup.openrouter.hint}` : "Not Set"}
+              </Pill>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={orKeyInput}
+                onChange={(e) => setOrKeyInput(e.target.value)}
+                placeholder="Paste OPENROUTER_API_KEY (sk-or-...)"
+                aria-label="OpenRouter API Key"
+                className="flex-1 min-w-0 min-h-[34px] px-3 rounded-control text-xs font-mono bg-studio-bg border border-studio-border"
+              />
+              <button
+                type="button"
+                disabled={savingKey === "OPENROUTER_API_KEY"}
+                onClick={() => void saveEnvKey("OPENROUTER_API_KEY", orKeyInput, "OpenRouter API Key", () => setOrKeyInput(""))}
+                className="px-3 rounded-control text-xs font-semibold border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated shrink-0"
+              >
+                Save
+              </button>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={orModelInput}
+                onChange={(e) => setOrModelInput(e.target.value)}
+                placeholder={`Model: ${llmBackup?.openrouter.model || "openrouter/free"}`}
+                aria-label="OpenRouter Model Override"
+                className="flex-1 min-w-0 min-h-[32px] px-3 rounded-control text-[11px] font-mono bg-studio-bg border border-studio-border"
+              />
+              <button
+                type="button"
+                disabled={savingKey === "OPENROUTER_MODEL" || !orModelInput.trim()}
+                onClick={() => void saveEnvKey("OPENROUTER_MODEL", orModelInput, "OpenRouter Model", () => setOrModelInput(""))}
+                className="px-2.5 rounded-control text-[11px] font-semibold border border-studio-border bg-studio-surface hover:bg-studio-elevated shrink-0 disabled:opacity-50"
+              >
+                Set
+              </button>
+            </div>
+          </div>
+        </div>
+      </StudioCard>
 
       {/* AI PROVIDERS */}
       <StudioCard className="space-y-4">

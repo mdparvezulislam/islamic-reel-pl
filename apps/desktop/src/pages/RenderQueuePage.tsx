@@ -50,6 +50,8 @@ export function RenderQueuePage() {
     selectedHadithId,
     publishAttempts,
     pipelineJobs,
+    latestRenderedJobId,
+    clearLatestRenderedJob,
     isBusyAction,
     hydrateFromVault,
     runOneClickReel,
@@ -187,7 +189,11 @@ export function RenderQueuePage() {
       });
       const json = await res.json();
       if (json.ok) {
-        setNotice(`Sent ${jobId} full video + Arabic comment to Telegram!`, "success");
+        if (json.skipped_duplicate) {
+          setNotice(`${jobId} was already delivered to Telegram earlier — skipped duplicate!`, "info");
+        } else {
+          setNotice(`Sent ${jobId} full video + Arabic comment to Telegram!`, "success");
+        }
       } else {
         setNotice(json.error || "Telegram send failed — check Connections & Auto.", "error");
       }
@@ -196,8 +202,68 @@ export function RenderQueuePage() {
     }
   };
 
+  const latestExport = latestRenderedJobId
+    ? vaultExports.find((e) => e.job_id === latestRenderedJobId) ?? null
+    : null;
+
   return (
     <div className="space-y-5">
+      {/* Instant Hero Preview right after a reel finishes generating! */}
+      {latestExport && (
+        <StudioCard className="border-studio-accent bg-studio-accent-soft space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <CheckCircle2 className="w-4 h-4 text-studio-verified shrink-0" />
+              <span className="text-sm font-semibold text-studio-text truncate">
+                Just Generated · {latestExport.job_id} ({formatBytes(latestExport.mp4_bytes)})
+              </span>
+              <Pill tone="verified">Ready to Watch</Pill>
+            </div>
+            <button
+              type="button"
+              aria-label="Dismiss preview banner"
+              onClick={clearLatestRenderedJob}
+              className="p-1.5 rounded-control text-studio-muted hover:text-studio-text hover:bg-studio-surface"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-4 items-start">
+            <div className="w-full sm:w-[200px] aspect-[9/16] rounded-control overflow-hidden border border-studio-border bg-black shrink-0">
+              <PosterVideo
+                src={apiUrl(`${latestExport.mp4_url}?t=${encodeURIComponent(latestExport.updated_at || "new")}`)}
+                poster={latestExport.poster_url ? apiUrl(latestExport.poster_url) : undefined}
+                className="w-full h-full object-cover"
+              />
+            </div>
+            <div className="space-y-3 min-w-0 flex-1">
+              <p className="text-xs text-studio-muted leading-relaxed">
+                Your new Hadith video finished rendering with full-Hadith narration, 30 live natural SVG layers, and acoustic DP caption sync. Preview it right here before publishing — zero duplicates are allowed on Facebook, YouTube, or Telegram.
+              </p>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => openPublishModal(latestExport)}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-4 rounded-control text-xs font-semibold bg-studio-accent text-studio-accent-ink hover:bg-studio-accent-hover"
+                >
+                  <Send className="w-3.5 h-3.5" />
+                  <span>Publish Live Now</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={sendingTgJob === latestExport.job_id}
+                  onClick={() => void handleSendTelegram(latestExport.job_id)}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-control text-xs font-semibold border border-studio-border-strong bg-studio-surface hover:bg-studio-elevated"
+                >
+                  {sendingTgJob === latestExport.job_id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5 text-studio-accent" />}
+                  <span>Send to Telegram</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </StudioCard>
+      )}
+
       {/* Live Social Platform Connections Card */}
       <StudioCard className="space-y-4">
         <SectionTitle

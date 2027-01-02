@@ -1044,23 +1044,42 @@ def cmd_publish_direct(
         start_ts=pub_t0, job_id=safe_job, status="active",
     )
 
+    # Strict ZERO-DUPLICATE guard: skip any platform already CONFIRMED in SQLite `publish_attempts`!
+    confirmed_plats: set[str] = set()
+    if is_live:
+        for rrow in conn.execute(
+            "SELECT DISTINCT platform FROM publish_attempts WHERE job_id = ? AND status = 'CONFIRMED'",
+            (safe_job,),
+        ).fetchall():
+            confirmed_plats.add(str(rrow[0]).lower())
+
     def _run_one(plat: str) -> dict:
+        if is_live and plat in confirmed_plats:
+            return {
+                "platform": plat,
+                "status": "already_published",
+                "skipped_duplicate": True,
+            }
         if plat == "facebook":
             return social_publisher.publish_facebook_reel(mp4, desc, comment, live=is_live)
         if plat == "youtube":
             return social_publisher.publish_youtube_short(mp4, title, desc, live=is_live)
         if plat == "telegram":
             import telegram_bridge
-            tg = telegram_bridge.send_export_bundle_to_telegram(safe_job)
+            tg = telegram_bridge.send_export_bundle_to_telegram(safe_job, force=False)
             return {
                 "platform": "telegram",
-                "status": "published" if tg.get("ok") else "error",
+                "status": "already_published" if tg.get("skipped_duplicate") else ("published" if tg.get("ok") else "error"),
+                "skipped_duplicate": bool(tg.get("skipped_duplicate")),
                 "error": tg.get("error"),
             }
         return {"status": "export_kit_ready", "platform": plat, "caption": desc, "first_comment": comment}
 
     done_count = 0
-    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+    # Avoid 3-way home uplink starvation timeouts on large MP4s!
+    mp4_mb_now = mp4.stat().st_size / (1024 * 1024)
+    upload_workers = 1 if mp4_mb_now > 30.0 else 2
+    with concurrent.futures.ThreadPoolExecutor(max_workers=upload_workers) as pool:
         futs = {pool.submit(_run_one, plat): plat for plat in all_labels}
         for fut in concurrent.futures.as_completed(futs):
             plat = futs[fut]
@@ -1069,7 +1088,13 @@ def cmd_publish_direct(
             if plat == "telegram":
                 try:
                     r = fut.result()
-                    if r.get("status") != "published":
+                    if r.get("skipped_duplicate"):
+                        progress_log.push_progress(
+                            active=done_count < len(all_labels), pct=pct_now,
+                            stage="Telegram Skipped", detail="Already delivered earlier (zero duplicate!)",
+                            start_ts=pub_t0, job_id=safe_job, status="ok",
+                        )
+                    elif r.get("status") != "published":
                         progress_log.push_progress(
                             active=done_count < len(all_labels), pct=pct_now,
                             stage="Telegram Note", detail=str(r.get("error") or "skipped")[:140],
@@ -1089,6 +1114,15 @@ def cmd_publish_direct(
             idem_key = hashlib.sha256(f"{hadith_id}|cinema_v4|{plat}|9x16|{mode}".encode("utf-8")).hexdigest()
             try:
                 r = fut.result()
+                if r.get("skipped_duplicate"):
+                    progress_log.push_progress(
+                        active=done_count < len(all_labels), pct=pct_now,
+                        stage=f"{plat.title()} Skipped",
+                        detail="Already published earlier (zero duplicate!)",
+                        start_ts=pub_t0, job_id=safe_job, status="ok",
+                    )
+                    results.append({**r, "idempotency_key": idem_key})
+                    continue
                 status_db = "CONFIRMED" if r.get("status") == "published" else "PENDING"
                 conn.execute(
                     """
@@ -1716,6 +1750,7 @@ def main() -> None:
     gkr = sub.add_parser("gemini-keys-remove")
     gkr.add_argument("--index", type=int, required=True)
     sub.add_parser("gemini-keys-test")
+    sub.add_parser("llm-backup-status")
 
     sub.add_parser("auto-status")
     ast = sub.add_parser("auto-start")
@@ -1917,6 +1952,9 @@ def main() -> None:
     elif args.cmd == "gemini-keys-test":
         import gemini_pool
         out = gemini_pool.test_keys()
+    elif args.cmd == "llm-backup-status":
+        import llm_backup
+        out = llm_backup.get_status()
     elif args.cmd == "auto-status":
         import daily_automation
         out = daily_automation.read_status()

@@ -68,11 +68,17 @@ def _align_beat_boundaries_dp(
     beat_weights: list[float],
     speech_dur: float,
     pauses: list[tuple[float, float]],
+    beat_word_counts: list[int] | None = None,
 ) -> list[tuple[float, float]]:
-    """Returns exact [(voice_start, voice_end), ...] for each beat using global DP over real pauses."""
+    """Returns exact [(voice_start, voice_end), ...] using rate-guarded global DP over real pauses.
+
+    Hard physical guardrail: prevents impossible collapses like `14 words in 1.58s (8.9 wps)`
+    or stretches like `20 words in 16.5s (1.2 wps)` caused by chasing intra-sentence commas!
+    """
     n = len(beat_weights)
     if n == 0:
         return []
+    wc_list = beat_word_counts or [max(4, int(round(w / 3.0))) for w in beat_weights]
     # Speech outer bounds (strip leading/trailing silence)
     first_onset = pauses[0][1] if pauses and pauses[0][0] <= 0.08 else 0.0
     last_offset = pauses[-1][0] if pauses and pauses[-1][1] >= speech_dur - 0.15 else speech_dur
@@ -87,22 +93,33 @@ def _align_beat_boundaries_dp(
         if s > first_onset + 0.8 and e < last_offset - 0.8 and (e - s) >= 0.24
     ]
     total_w = sum(beat_weights) or 1.0
+    # Compute expected duration & pause-adjusted proportional positions
+    total_pause_est = sum(min(0.9, c[3]) for c in cands[: max(0, n - 1)])
+    net_voiced = max(1.0, total_span - total_pause_est)
+    exp_durs = [max(0.9, net_voiced * (bw / total_w)) for bw in beat_weights]
     cum_w: list[float] = []
     acc = 0.0
     for bw in beat_weights[:-1]:
         acc += bw
         cum_w.append(acc / total_w)
 
+    def _rate_penalty(seg_dur: float, exp_dur: float, n_words: int) -> float:
+        wps = n_words / max(0.25, seg_dur)
+        # Hard physical bounds for natural Bangla narration (~1.1–3.4 words/sec)
+        if wps > 3.8 or wps < 0.85:
+            return 120.0 + ((seg_dur - exp_dur) ** 2) * 3.0
+        rel_err = (seg_dur - exp_dur) / max(1.2, exp_dur)
+        return (rel_err ** 2) * 22.0
+
     # DP chooses strictly increasing pauses for the n-1 boundaries
     if len(cands) < n - 1:
-        # Rare fallback: proportional split snapped where possible
         res: list[tuple[float, float]] = []
         cur = first_onset
         for i in range(n - 1):
             exp = first_onset + total_span * cum_w[i]
-            near = [c for c in cands if c[0] > cur + 0.6 and abs(c[2] - exp) <= 1.8]
+            near = [c for c in cands if c[0] > cur + 0.8 and abs(c[2] - exp) <= 1.8]
             if near:
-                best = min(near, key=lambda c: abs(c[2] - exp) - min(0.9, c[3]) * 1.4)
+                best = min(near, key=lambda c: _rate_penalty(c[0] - cur, exp_durs[i], wc_list[i]) - min(0.9, c[3]) * 1.5)
                 res.append((round(cur, 3), round(best[0], 3)))
                 cur = best[1]
             else:
@@ -114,22 +131,23 @@ def _align_beat_boundaries_dp(
     m = len(cands)
     k = n - 1
     INF = 1e9
-    # dp[i][j] = min cost choosing boundary i at candidate j
     dp = [[INF] * m for _ in range(k)]
     parent = [[-1] * m for _ in range(k)]
 
     for i in range(k):
         exp_t = first_onset + total_span * cum_w[i]
-        exp_dur = total_span * (beat_weights[i] / total_w)
+        exp_dur = exp_durs[i]
+        n_words = wc_list[i]
         for j in range(i, m - (k - 1 - i)):
             cs, ce, cmid, cdur = cands[j]
-            # Strongly prefer genuine paragraph pauses (0.55–1.0s) over short intra-sentence commas (0.25–0.40s)
-            pause_bonus = -min(1.1, cdur) * 9.5
-            pos_cost = ((cmid - exp_t) ** 2) * 0.12
+            # Balanced reward for long natural breaks, never overriding speaking-rate physics!
+            pause_bonus = -min(1.0, cdur) * 2.8
+            pos_cost = (((cmid - exp_t) / max(4.0, total_span * 0.08)) ** 2) * 1.6
             if i == 0:
                 seg_dur = cs - first_onset
-                dur_cost = abs(seg_dur - exp_dur) * 0.22 if seg_dur >= 0.9 else 80.0
-                dp[0][j] = pos_cost + pause_bonus + dur_cost
+                if seg_dur < 0.85:
+                    continue
+                dp[0][j] = pos_cost + pause_bonus + _rate_penalty(seg_dur, exp_dur, n_words)
             else:
                 best_val = INF
                 best_p = -1
@@ -138,16 +156,18 @@ def _align_beat_boundaries_dp(
                     seg_dur = cs - pe
                     if seg_dur < 0.85:
                         continue
-                    dur_cost = abs(seg_dur - exp_dur) * 0.25
-                    val = dp[i - 1][p] + pos_cost + pause_bonus + dur_cost
+                    val = dp[i - 1][p] + pos_cost + pause_bonus + _rate_penalty(seg_dur, exp_dur, n_words)
                     if val < best_val:
                         best_val = val
                         best_p = p
                 dp[i][j] = best_val
                 parent[i][j] = best_p
 
-    # Backtrack best sequence
-    last_j = min(range(k - 1, m), key=lambda j: dp[k - 1][j])
+    # Include final beat duration check so last beat never collapses/stretches either!
+    last_j = min(
+        range(k - 1, m),
+        key=lambda j: dp[k - 1][j] + _rate_penalty(last_offset - cands[j][1], exp_durs[-1], wc_list[-1]),
+    )
     chosen: list[tuple[float, float, float, float]] = []
     cur_j = last_j
     for i in range(k - 1, -1, -1):
@@ -260,7 +280,8 @@ def align_beats_acoustically(
         sum(bn_word_weight(w) for w in str(b.get("narration_bn") or "").split())
         for b in beats
     ]
-    spans = _align_beat_boundaries_dp(beat_weights, speech_dur, pauses)
+    beat_wc = [max(1, len(str(b.get("narration_bn") or "").split())) for b in beats]
+    spans = _align_beat_boundaries_dp(beat_weights, speech_dur, pauses, beat_word_counts=beat_wc)
     results: list[dict[str, Any]] = []
     for idx, (beat, (v_start, v_end)) in enumerate(zip(beats, spans)):
         # Keep scene visual continuous until next beat actually begins speaking (no black flicker!)

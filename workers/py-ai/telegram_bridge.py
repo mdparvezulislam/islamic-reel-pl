@@ -51,6 +51,10 @@ ALLOWED_ENV_KEYS = {
     "TELEGRAM_BOT_TOKEN",
     "TELEGRAM_CHAT_ID",
     "GEMINI_API_KEY",
+    "GROQ_API_KEY",
+    "GROQ_MODEL",
+    "OPENROUTER_API_KEY",
+    "OPENROUTER_MODEL",
     "ELEVENLABS_API_KEY",
     "AUTO_DAILY_COUNT",
     "AUTO_DAILY_TIME",
@@ -62,6 +66,8 @@ SECRET_KEYS = {
     "YOUTUBE_REFRESH_TOKEN",
     "TELEGRAM_BOT_TOKEN",
     "GEMINI_API_KEY",
+    "GROQ_API_KEY",
+    "OPENROUTER_API_KEY",
     "ELEVENLABS_API_KEY",
 }
 
@@ -420,7 +426,7 @@ def send_telegram_db_backup(chat_id: str | None = None) -> dict[str, Any]:
         gz_path.unlink(missing_ok=True)
 
 
-def send_export_bundle_to_telegram(job_id: str, chat_id: str | None = None) -> dict[str, Any]:
+def send_export_bundle_to_telegram(job_id: str, chat_id: str | None = None, force: bool = False) -> dict[str, Any]:
     safe_job = pathlib.Path(job_id).name
     exp_dir = DATA_DIR / "vault/exports" / safe_job
     mp4 = exp_dir / "video_9x16.mp4"
@@ -428,6 +434,21 @@ def send_export_bundle_to_telegram(job_id: str, chat_id: str | None = None) -> d
         return {"ok": False, "error": f"Export MP4 not found for {safe_job}"}
 
     hadith_id = "rs-১১" if safe_job == "hadith11_cinema" else safe_job.removeprefix("job_")
+    # Strict zero-duplicate guard: NEVER send the same reel twice to Telegram unless force=True!
+    idem_key = hashlib.sha256(f"{hadith_id}|cinema_v4|telegram|9x16|live".encode("utf-8")).hexdigest()
+    if not force:
+        try:
+            conn_chk = sqlite3.connect(str(DB_PATH))
+            dup = conn_chk.execute(
+                "SELECT status FROM publish_attempts WHERE job_id = ? AND platform = 'telegram' AND status = 'CONFIRMED' LIMIT 1",
+                (safe_job,),
+            ).fetchone()
+            conn_chk.close()
+            if dup:
+                return {"ok": True, "job_id": safe_job, "skipped_duplicate": True, "status": "already_sent"}
+        except Exception:
+            pass
+
     caption_bn = f"🎬 {safe_job} — Ready to Publish (9:16 1080×1920)"
     first_comment = ""
     try:
@@ -449,12 +470,29 @@ def send_export_bundle_to_telegram(job_id: str, chat_id: str | None = None) -> d
         return vid_res
     if first_comment:
         send_telegram_message(first_comment, chat_id=chat_id)
+    try:
+        now_iso = datetime.now(timezone.utc).isoformat()
+        conn_w = sqlite3.connect(str(DB_PATH))
+        conn_w.execute(
+            """
+            INSERT INTO publish_attempts (idempotency_key, job_id, platform, status, attempt_count, last_error_redacted, created_at, updated_at)
+            VALUES (?, ?, 'telegram', 'CONFIRMED', 1, NULL, ?, ?)
+            ON CONFLICT(idempotency_key) DO UPDATE SET
+              status='CONFIRMED', attempt_count=attempt_count+1, last_error_redacted=NULL, updated_at=excluded.updated_at
+            """,
+            (idem_key, safe_job, now_iso, now_iso),
+        )
+        conn_w.commit()
+        conn_w.close()
+    except Exception:
+        pass
     return {
         "ok": True,
         "job_id": safe_job,
         "video_message_id": vid_res.get("message_id"),
         "sent_bytes": vid_res.get("sent_bytes"),
         "compressed_for_tg": vid_res.get("compressed_for_tg"),
+        "idempotency_key": idem_key,
     }
 
 

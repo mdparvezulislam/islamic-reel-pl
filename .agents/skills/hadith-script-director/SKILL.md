@@ -32,11 +32,13 @@ Target natural pacing: **`~125–138 WPM`** (warm, unhurried, human Bangladeshi 
 4. **Sharp Real-Life Takeaway (Beat N-1):** Concrete daily-life reflection anchored strictly in the Hadith's lesson.
 5. **Heartfelt Short Du'a & Action Closing (Beat N):** Sincere 1-sentence du'a + subtle question inviting reflection + clean source reference (`grade (grade_source)` stays in the on-screen locked pill).
 
-## 4. Forbidden Weak / Bookish / Filler Phrases
-- **Ban Archaic Prose:** `অতএব`, `অতঃপর`, `সুতরাং`, `এমতাবস্থায়`, `ইহা`, `তাহা`, `যাহা`, `সম্পাদন করেনি`, `লিপিবদ্ধ করেন`, `ইচ্ছা পোষণ`, `সংকল্প ব্যক্ত`, `পরিত্যাগ`, `মহামান্বিত প্রভু`, `প্রারম্ভে`, `করিয়া`, `বলিয়া`, `হইয়া`.
-- **Replace With Natural Speech:** `তাই`, `এরপর`, `এমন অবস্থায়`, `এটা`, `তা`, `যা`, `করতে পারেনি`, `লিখে রাখেন`, `ইচ্ছা করেও`, `নিয়ত করেও`, `ছেড়ে দেয়`, `আল্লাহ তাআলা`, `শুরুতে`, `করে`, `বলে`, `হয়ে`.
-- **Ban Empty Filler:** `এই হাদিসটি অত্যন্ত মর্যাদাপূর্ণ`, `একটি চমৎকার ঘটনা এসেছে`, `আসুন জেনে নেই`, `বিস্তারিত জানি`, `খুবই গুরুত্বপূর্ণ একটি হাদিস`.
+## 4. Forbidden Weak / Bookish / Filler Phrases & Short-Sentence Rule
+- **Short Breathable Sentences:** Every sentence **8–16 words**, every beat **≤ 22 words** (long 30-word sentences force TTS to rush and slur!).
+- **Ban Archaic / Textbook Prose:** `অতএব`, `অতঃপর`, `একদা`, `এমতাবস্থায়`, `উপস্থিত হলেন`, `অন্বেষণকারী`, `অন্বেষণ`, `অবধি`, `জানাবাত`, `মলমূত্র ত্যাগ`, `নিদ্রার পর`, `মূলত`, `উদ্দেশ্যে`, `অর্থাৎ`, `পরম ভালোবেসে`, `সম্মানিত`, `নিবেদন করলেন`, `সম্পাদন`, `লিপিবদ্ধ`, `সংকল্প`, `ইচ্ছা পোষণ`, `পরিত্যাগ`, `প্রারম্ভে`, `প্রতিটি পদক্ষেপে`, `বারণ করেছেন`, `বিত্তবান`.
+- **Replace With Warm Everyday Bangladeshi Bangla:** `তাই`, `এরপর`, `একদিন`, `এমন অবস্থায়`, `গেলেন`, `যে শিখতে চায়`, `শেখা`, `পর্যন্ত`, `বড় নাপাকি (গোসল ফরজ হওয়া)`, `টয়লেট/প্রস্রাব-পায়খানা`, `ঘুম থেকে ওঠার পর`, `আসলে`, `জন্য`, `মানে`, `ভীষণ ভালোবেসে`, `বললেন`, `করা`, `লিখে রাখা`, `নিয়ত`, `ছেড়ে দেয়`, `শুরুতে`, `প্রতিটা কাজে`, `মানা করেছেন`, `সচ্ছল`.
+- **Ban Empty Filler:** `এই হাদিসটি অত্যন্ত মর্যাদাপূর্ণ`, `একটি চমৎকার ঘটনা এসেছে`, `জেনে নিই এই চমৎকার ঘটনা`, `আসুন জেনে নেই`, `বিস্তারিত জানি`, `খুবই গুরুত্বপূর্ণ একটি হাদিস`, `জীবনের প্রতিটি পদক্ষেপে`.
 - **Ban Duplicate Beats:** Never retell the same point in two beats.
+- **2-Part Balanced TTS Lock:** For scripts > 145 words, split cleanly into 2 equal halves with the same `Charon` voice + independent rate-guarded acoustic DP alignment (`1.1–3.4 wps`) so voice tone and captions stay locked from `00:00` to the final second!
 
 ## 5. Mandatory Two-Pass Verification Rubric (Implemented in `workers/py-ai/hadith_script_agent.py`)
 1. **Clause Extraction:** Split verbatim `bangla_translation` into ordered content clauses.
